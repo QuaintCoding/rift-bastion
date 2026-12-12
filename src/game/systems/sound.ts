@@ -1,7 +1,8 @@
 import type { TowerTypeId } from '../config/towerConfig'
 
-const pitch: Record<TowerTypeId, number> = {
+const pitch: Record<string, number> = {
   pulse_cannon: 860, railgun: 1450, cryo_emitter: 1120, plasma_mortar: 240,
+  arc_tesla: 1680, orbital_beacon: 540,
 }
 
 export class SoundEffects {
@@ -48,8 +49,11 @@ export class SoundEffects {
     }
   }
 
-  playShot(id: TowerTypeId) { this.tone(pitch[id], pitch[id] / 3, 0.09, 'triangle', 0.024) }
-  playHit(id: TowerTypeId) { this.tone(pitch[id] / 2, 65, 0.05, 'sine', 0.025) }
+  playShot(id: TowerTypeId) {
+    const frequency = pitch[id] ?? 600
+    this.tone(frequency, frequency / 3, 0.09, 'triangle', 0.024)
+  }
+  playHit(id: TowerTypeId) { this.tone((pitch[id] ?? 600) / 2, 65, 0.05, 'sine', 0.025) }
   playKill() { this.tone(320, 75, 0.12, 'triangle') }
   playUpgrade() { this.tone(480, 1440, 0.18) }
   playSell() { this.tone(960, 420, 0.13) }
@@ -62,6 +66,23 @@ export class SoundEffects {
   playRepair(): void {
     this.tone(523, 659, 0.34)
     this.tone(784, 1047, 0.5, 'sine', 0.06, 0.11)
+  }
+  playShieldBreak(): void {
+    this.tone(980, 280, 0.12, 'square', 0.022)
+    this.tone(1420, 520, 0.26, 'triangle', 0.055, 0.015)
+  }
+  playBossPhase(): void {
+    this.tone(190, 58, 0.85, 'sawtooth', 0.04)
+    this.tone(95, 36, 1.1, 'sine', 0.11, 0.06)
+  }
+  playEarlyCall(): void {
+    this.tone(640, 960, 0.09, 'triangle')
+    this.tone(880, 1320, 0.14, 'triangle', 0.05, 0.1)
+  }
+  playUnlock(): void {
+    this.tone(523, 659, 0.18, 'triangle')
+    this.tone(659, 784, 0.2, 'triangle', 0.05, 0.11)
+    this.tone(784, 1046, 0.42, 'triangle', 0.06, 0.22)
   }
   playResult(won: boolean) {
     this.tone(won ? 440 : 330, won ? 1320 : 55, 0.22, 'triangle', 0.08)

@@ -1,29 +1,53 @@
 import {
   EMP_COOLDOWN_SEC, EMP_COST, EMP_DAMAGE, EMP_SLOW_DURATION_SEC, EMP_SLOW_MULTIPLIER,
-  FIXED_STEP_SEC, INITIAL_CORE_HP, INITIAL_GOLD, MAX_FRAME_DELTA_SEC, MAX_TOWER_LEVEL,
+  FIXED_STEP_SEC, MAX_FRAME_DELTA_SEC, MAX_TOWER_LEVEL,
   REPAIR_AMOUNT, REPAIR_COOLDOWN_SEC, REPAIR_COST,
 } from '../config/constants'
 import { ENEMY_CONFIGS } from '../config/enemyConfig'
-import { MAP_CONFIGS, type MapId } from '../config/mapConfig'
-import { getSellRefund, getTowerDamageForLevel, getUpgradeCost, TOWER_CONFIGS, type TowerTypeId } from '../config/towerConfig'
+import { DIFFICULTY_CONFIGS, type DifficultyId } from '../config/difficultyConfig'
+import { getTacticalTile, MAP_CONFIGS, type MapId } from '../config/mapConfig'
+import { getSellRefund, getTowerDamageForLevel, getUpgradeCost, TOWER_CONFIGS, type Lv3Branch, type TowerTypeId } from '../config/towerConfig'
 import { ALL_WAVES, generateEndlessWave, type WaveDefinition, type WaveSpawnGroup } from '../config/waveConfig'
 import { CompiledPath } from './path'
 import { TARGETING_MODES } from './types'
 import type {
-  KillEvent, SkillId, SkillResult, TargetingMode,
+  BossPhaseEvent, SupportEvent, WorldPoint, KillEvent, SkillId, SkillResult, TargetingMode,
   EnemyEntity, GameStatus, HitEvent, PlacementCheckResult, ProjectileEntity,
   SellResult, SimulationConfig, SimulationSnapshot, TimeScale, TowerEntity, UpgradeResult,
 } from './types'
 
 // Allow for rounding when a timer lands exactly on a tick boundary.
 const EPSILON = 1e-10
+const SURGE_INTERVAL = 20
+const SURGE_DURATION = 6
+
+// Integrated surge time allows a step to cross either edge of a surge.
+function surgeSeconds(time: number): number {
+  const cycle = Math.floor(time / SURGE_INTERVAL)
+  if (cycle < 1) return 0
+  return (cycle - 1) * SURGE_DURATION + Math.min(SURGE_DURATION, time % SURGE_INTERVAL)
+}
+
+function distance(a: WorldPoint, b: WorldPoint) {
+  return Math.hypot(a.x - b.x, a.y - b.y)
+}
+
+function remaining(time: number, dt: number) {
+  return time - dt > EPSILON ? time - dt : 0
+}
 
 export class GameSimulation {
   readonly path: CompiledPath
   private readonly config: SimulationConfig
-  private spawnQueue: { time: number; group: WaveSpawnGroup }[] = []
+  private spawnQueue: { time: number; group: WaveSpawnGroup; waveNumber: number }[] = []
   private nextSpawn = 0
   private waveTime = 0
+  private currentWaveStartTime = 0
+  private bossEvents: BossPhaseEvent[] = []
+  private supportEvents: SupportEvent[] = []
+  readonly difficultyId: DifficultyId
+  private get difficulty() { return DIFFICULTY_CONFIGS[this.difficultyId] }
+
   private accumulator = 0
   private nextTowerId = 1
   private nextEnemyId = 1
@@ -50,11 +74,12 @@ export class GameSimulation {
 
   constructor(config: Partial<SimulationConfig> = {}) {
     this.mapId = config.mapId ?? 'alpha_sector'
+    this.difficultyId = config.difficultyId ?? 'normal'
     this.config = {
-      initialGold: INITIAL_GOLD,
-      initialCoreHp: INITIAL_CORE_HP,
-      waves: ALL_WAVES,
       ...config,
+      initialGold: config.initialGold ?? this.difficulty.initialGold,
+      initialCoreHp: config.initialCoreHp ?? this.difficulty.initialCoreHp,
+      waves: config.waves ?? ALL_WAVES,
       waypoints: config.waypoints ?? MAP_CONFIGS[this.mapId].waypoints,
     }
     this.path = new CompiledPath(this.config.waypoints)
@@ -106,6 +131,7 @@ export class GameSimulation {
       return { ok: false, reason: 'out_of_bounds' }
     }
     if (this.path.isPathCell(col, row)) return { ok: false, reason: 'on_path' }
+    if (getTacticalTile(this.mapId, col, row)?.type === 'blocked') return { ok: false, reason: 'blocked' }
     if (this.getTowerAt(col, row)) return { ok: false, reason: 'occupied' }
     if (this.gold < TOWER_CONFIGS[towerTypeId].cost) return { ok: false, reason: 'insufficient_gold' }
     return { ok: true }
@@ -117,15 +143,20 @@ export class GameSimulation {
     if (!check.ok) return check
 
     const { cost, range, damage, cooldown } = TOWER_CONFIGS[towerTypeId]
+    const tileBuff = getTacticalTile(this.mapId, col, row)?.type ?? null
     const tower: TowerEntity = {
+      tileBuff, branch: null, jammedRemainingSec: 0, consecutiveTargetId: null, consecutiveHits: 0,
+      effectiveRange: range, effectiveCooldown: cooldown, effectiveDamage: damage,
       id: this.nextTowerId++, typeId: towerTypeId, level: 1,
       col, row, x: col + 0.5, y: row + 0.5,
-      range, damage, cooldown, cooldownRemaining: 0,
+      range: tileBuff === 'range_boost' ? range * 1.2 : range, damage,
+      cooldown: tileBuff === 'speed_boost' ? cooldown * 0.833 : cooldown, cooldownRemaining: 0,
       angle: 0, totalInvested: cost, targetEnemyId: null,
       targetingMode: 'first', totalDamageDealt: 0, killCount: 0,
     }
     this.gold -= cost
     this.towers.push(tower)
+    this.refreshAuras()
     return { ok: true, tower }
   }
 
@@ -154,7 +185,7 @@ export class GameSimulation {
     return { ok: true, tower, cost }
   }
 
-  upgradeTower(towerId: number): UpgradeResult {
+  upgradeTower(towerId: number, branch: Lv3Branch = 'A'): UpgradeResult {
     const result = this.canUpgradeTower(towerId)
     if (!result.ok) return result
     const { tower, cost } = result
@@ -162,7 +193,31 @@ export class GameSimulation {
     tower.totalInvested += cost
     tower.level = tower.level === 1 ? 2 : MAX_TOWER_LEVEL
     tower.damage = getTowerDamageForLevel(TOWER_CONFIGS[tower.typeId].damage, tower.level)
+    if (tower.level === 3) {
+      tower.branch = branch
+      if (tower.typeId === 'pulse_cannon' && branch === 'A') tower.cooldown *= 0.74
+    }
+    this.refreshAuras()
     return result
+  }
+
+  private refreshAuras(): void {
+    const supports = this.towers.filter(t => t.branch === 'B' && !t.jammedRemainingSec &&
+      (t.typeId === 'pulse_cannon' || t.typeId === 'orbital_beacon'))
+    for (const tower of this.towers) {
+      tower.effectiveCooldown = tower.cooldown
+      tower.effectiveDamage = tower.damage
+      tower.effectiveRange = tower.range
+      for (const source of supports) {
+        if (source === tower) continue
+        const radius = distance(tower, source)
+        if (source.typeId === 'pulse_cannon' && radius <= 2.2) tower.effectiveCooldown = tower.cooldown / 1.18
+        if (source.typeId === 'orbital_beacon' && radius <= 2.4) {
+          tower.effectiveDamage = tower.damage * 1.15
+          tower.effectiveRange = tower.range * 1.1
+        }
+      }
+    }
   }
 
   sellTower(towerId: number): SellResult {
@@ -171,6 +226,7 @@ export class GameSimulation {
     if (index < 0) return { ok: false, reason: 'not_found' }
     const [tower] = this.towers.splice(index, 1)
     const refund = getSellRefund(tower.totalInvested)
+    this.refreshAuras()
     this.gold += refund
     return { ok: true, refund }
   }
@@ -204,10 +260,10 @@ export class GameSimulation {
     this.gold -= EMP_COST
     this.empCooldownRemaining = EMP_COOLDOWN_SEC
     let affectedCount = 0
-    for (const enemy of this.enemies) {
+    for (const enemy of this.enemies.slice()) {
       if (!enemy.alive || enemy.escaped) continue
       affectedCount++
-      this.applyDamage(enemy, EMP_DAMAGE)
+      this.applyDamage(enemy, EMP_DAMAGE, undefined, 2.5)
       enemy.slowMultiplier = Math.min(enemy.slowMultiplier, EMP_SLOW_MULTIPLIER)
       enemy.slowRemainingSec = Math.max(enemy.slowRemainingSec, EMP_SLOW_DURATION_SEC)
     }
@@ -237,14 +293,72 @@ export class GameSimulation {
     this.waveTime = 0
     this.nextSpawn = 0
     this.spawnQueue = []
+    this.enqueueWave(wave)
+    this.status = 'wave_active'
+    return true
+  }
+
+  get clearedWaves(): number {
+    let cleared = this.currentWaveIndex + 1
+    if (this.status === 'victory') return cleared
+    // The oldest unfinished wave limits the contiguous prefix, regardless of spawn order.
+    for (let i = this.nextSpawn; i < this.spawnQueue.length; i++) {
+      cleared = Math.min(cleared, this.spawnQueue[i].waveNumber - 1)
+    }
+    for (const enemy of this.enemies) {
+      if (enemy.alive && !enemy.escaped) {
+        cleared = Math.min(cleared, (enemy.waveNumber ?? this.currentWaveIndex + 1) - 1)
+      }
+    }
+    return cleared
+  }
+
+  canEarlyCallWave(): boolean {
+    return !this.paused && this.status === 'wave_active' && this.waveTime - this.currentWaveStartTime >= 5 - EPSILON
+      && !!this.getWaveDefinition(this.currentWaveIndex + 1)
+  }
+
+  get earlyCallBonusGold(): number {
+    if (!this.canEarlyCallWave()) return 0
+    const elapsed = this.waveTime - this.currentWaveStartTime - 5
+    return Math.max(15, 35 - Math.floor(elapsed * 0.8 + EPSILON))
+  }
+
+  earlyCallWave() {
+    const wave = this.getWaveDefinition(this.currentWaveIndex + 1)
+    if (!wave || !this.canEarlyCallWave()) return { ok: false } as const
+    const bonusGold = this.earlyCallBonusGold
+    this.gold += bonusGold
+    this.empCooldownRemaining = Math.max(0, this.empCooldownRemaining - 6)
+    this.repairCooldownRemaining = Math.max(0, this.repairCooldownRemaining - 6)
+    this.currentWaveIndex++
+    this.spawnQueue = this.spawnQueue.slice(this.nextSpawn)
+    this.nextSpawn = 0
+    this.enqueueWave(wave)
+    return { ok: true, waveNumber: wave.waveNumber, bonusGold, cooldownReductionSec: 6 } as const
+  }
+
+  private enqueueWave(wave: WaveDefinition) {
+    this.currentWaveStartTime = this.waveTime
     for (const group of wave.groups) {
       for (let i = 0; i < group.count; i++) {
-        this.spawnQueue.push({ time: group.initialDelay + i * group.spawnInterval, group })
+        this.spawnQueue.push({
+          time: this.waveTime + group.initialDelay + i * group.spawnInterval,
+          group, waveNumber: this.currentWaveIndex + 1,
+        })
       }
     }
     this.spawnQueue.sort((a, b) => a.time - b.time)
-    this.status = 'wave_active'
-    return true
+  }
+
+  get riftSurgeRemainingSec(): number {
+    if (this.status !== 'wave_active' || this.mapId !== 'crimson_nexus' || this.waveTime < SURGE_INTERVAL - EPSILON) return 0
+    const start = Math.floor((this.waveTime + EPSILON) / SURGE_INTERVAL) * SURGE_INTERVAL
+    return Math.min(SURGE_DURATION, remaining(start + SURGE_DURATION, this.waveTime))
+  }
+
+  get riftSurgeActive(): boolean {
+    return this.riftSurgeRemainingSec > 0
   }
 
   advanceFrame(realDeltaSec: number): number {
@@ -267,9 +381,12 @@ export class GameSimulation {
     this.waveTime += dt
     while (this.nextSpawn < this.spawnQueue.length &&
            this.spawnQueue[this.nextSpawn].time <= this.waveTime + EPSILON) {
-      this.spawnEnemy(this.spawnQueue[this.nextSpawn++].group)
+      const { group, waveNumber } = this.spawnQueue[this.nextSpawn++]
+      this.spawnEnemy(group, waveNumber)
     }
+    for (const tower of this.towers) tower.jammedRemainingSec = remaining(tower.jammedRemainingSec, dt)
     this.moveEnemies(dt)
+    this.refreshAuras()
     for (const tower of this.towers) this.updateTower(tower, dt)
     this.moveProjectiles(dt)
     this.resolveWaveState()
@@ -293,23 +410,47 @@ export class GameSimulation {
     }
   }
 
-  private spawnEnemy(group: WaveSpawnGroup): void {
+  private spawnEnemy(group: Pick<WaveSpawnGroup, 'enemyTypeId' | 'hpMultiplier'>, waveNumber: number, pathProgress = 0): void {
     const { id, speed, rewardGold, coreDamage, scoreValue, maxHp: baseHp } = ENEMY_CONFIGS[group.enemyTypeId]
-    const maxHp = baseHp * group.hpMultiplier
-    const { x, y } = this.path.samplePositionAtDistance(0)
+    const maxHp = baseHp * group.hpMultiplier * this.difficulty.enemyHpMultiplier
+    const shield = id === 'juggernaut' ? Math.round(maxHp * 0.2 * this.difficulty.shieldMultiplier) : 0
+    const { x, y } = this.path.samplePositionAtDistance(pathProgress)
     this.enemies.push({
-      id: this.nextEnemyId++, typeId: id, x, y, hp: maxHp, maxHp, speed,
-      pathProgress: 0, rewardGold, coreDamage, scoreValue,
+      id: this.nextEnemyId++, typeId: id, waveNumber, x, y, hp: maxHp, maxHp,
+      speed: speed * this.difficulty.enemySpeedMultiplier,
+      pathProgress, rewardGold, coreDamage, scoreValue: Math.round(scoreValue * this.difficulty.scoreMultiplier),
+      shield, maxShield: shield, shieldBrokenTriggered: false, phase2Triggered: false,
+      speedBoostRemainingSec: 0, auraHealTimer: 0, vulnerableRemainingSec: 0, vulnerableMultiplier: 1,
+      burnRemainingSec: 0, burnDps: 0, burnSourceTowerId: null,
       slowRemainingSec: 0, slowMultiplier: 1,
       rewardGranted: false, alive: true, escaped: false,
     })
   }
 
   private moveEnemies(dt: number): void {
-    for (const enemy of this.enemies) {
+    const start = this.waveTime - dt
+    const elapsed = (seconds: number) => this.mapId === 'crimson_nexus'
+      ? seconds + 0.25 * (surgeSeconds(start + seconds) - surgeSeconds(start))
+      : seconds
+    const movementTime = elapsed(dt)
+    for (const enemy of this.enemies.slice()) {
       if (!enemy.alive || enemy.escaped) continue
+      const boostedTime = Math.min(dt, enemy.speedBoostRemainingSec)
+      enemy.speedBoostRemainingSec = remaining(enemy.speedBoostRemainingSec, dt)
+      if (enemy.burnRemainingSec > 0) {
+        const source = this.towers.find(t => t.id === enemy.burnSourceTowerId)
+        this.applyDamage(enemy, enemy.burnDps * Math.min(dt, enemy.burnRemainingSec), source)
+        enemy.burnRemainingSec = remaining(enemy.burnRemainingSec, dt)
+        if (!enemy.burnRemainingSec) {
+          enemy.burnSourceTowerId = null
+          enemy.burnDps = 0
+        }
+        if (!enemy.alive) continue
+      }
+      enemy.vulnerableRemainingSec = remaining(enemy.vulnerableRemainingSec, dt)
+      if (!enemy.vulnerableRemainingSec) enemy.vulnerableMultiplier = 1
       const effectiveSpeed = enemy.speed * (enemy.slowRemainingSec > 0 ? enemy.slowMultiplier : 1)
-      enemy.pathProgress += effectiveSpeed * dt
+      enemy.pathProgress += effectiveSpeed * (movementTime + elapsed(boostedTime) * 0.3)
       enemy.slowRemainingSec = Math.max(0, enemy.slowRemainingSec - dt)
       if (enemy.slowRemainingSec <= EPSILON) {
         enemy.slowRemainingSec = 0
@@ -324,16 +465,62 @@ export class GameSimulation {
         this.coreHp = Math.max(0, this.coreHp - enemy.coreDamage)
       }
     }
+    for (const enemy of this.enemies) {
+      if (!enemy.alive || enemy.escaped) continue
+      if (enemy.typeId === 'rift_colossus') this.checkBossPhase(enemy)
+      if (enemy.typeId !== 'elite') continue
+      enemy.auraHealTimer += dt
+      while (enemy.auraHealTimer >= 2 - EPSILON) {
+        enemy.auraHealTimer -= 2
+        let targetCount = 0
+        for (const ally of this.enemies) {
+          if (!ally.alive || ally.escaped || ally === enemy || ally.hp >= ally.maxHp || distance(enemy, ally) > 1.8) continue
+          ally.hp = Math.min(ally.maxHp, ally.hp + Math.round(ally.maxHp * 0.06))
+          targetCount++
+        }
+        if (targetCount) this.supportEvents.push({ x: enemy.x, y: enemy.y, targetCount })
+      }
+    }
+  }
+
+  private checkBossPhase(boss: EnemyEntity): void {
+    const mode = this.difficulty.bossPhase2Mode
+    if (mode === 'none' || boss.phase2Triggered || boss.hp > boss.maxHp / 2) return
+    boss.phase2Triggered = true
+    boss.maxShield = boss.shield = Math.round(boss.maxHp * (mode === 'shield_surge' ? 0.3 : 0.25))
+    const event: BossPhaseEvent = {
+      mode, x: boss.x, y: boss.y, waveNumber: boss.waveNumber ?? this.currentWaveIndex + 1, summonedCount: 0, jammedTowerIds: [],
+    }
+    if (mode === 'shield_surge') {
+      boss.speedBoostRemainingSec = 3.5
+    } else {
+      for (let i = 0; i < 4; i++) {
+        this.spawnEnemy({ enemyTypeId: 'drone', hpMultiplier: 1.4 }, event.waveNumber, Math.max(0, boss.pathProgress - i * 0.25))
+        event.summonedCount++
+      }
+      const nearest = this.towers.filter(t => !t.jammedRemainingSec)
+        .sort((a, b) => distance(a, boss) - distance(b, boss) || a.id - b.id)
+      for (const tower of nearest.slice(0, 2)) {
+        tower.jammedRemainingSec = 2
+        event.jammedTowerIds.push(tower.id)
+      }
+      this.refreshAuras()
+    }
+    this.bossEvents.push(event)
   }
 
   private updateTower(tower: TowerEntity, dt: number): void {
     tower.cooldownRemaining = Math.max(0, tower.cooldownRemaining - dt)
+    if (tower.jammedRemainingSec > 0) {
+      tower.targetEnemyId = null
+      return
+    }
     let target: EnemyEntity | undefined
     let bestPriority = -Infinity
     for (const enemy of this.enemies) {
       if (!enemy.alive || enemy.escaped) continue
       const distance = Math.hypot(enemy.x - tower.x, enemy.y - tower.y)
-      if (distance > tower.range) continue
+      if (distance > tower.effectiveRange) continue
       let priority = enemy.pathProgress
       switch (tower.targetingMode) {
         case 'strongest': priority = enemy.hp; break
@@ -353,14 +540,25 @@ export class GameSimulation {
     tower.angle = Math.atan2(target.y - tower.y, target.x - tower.x)
     if (tower.cooldownRemaining > EPSILON) return
     const { projectileSpeed, splashRadius, slowMultiplier, slowDurationSec } = TOWER_CONFIGS[tower.typeId]
+    let damage = tower.effectiveDamage
+    if (tower.typeId === 'orbital_beacon' && tower.branch === 'A') {
+      tower.consecutiveHits = tower.consecutiveTargetId === target.id ? tower.consecutiveHits + 1 : 1
+      tower.consecutiveTargetId = target.id
+      damage *= Math.min(2, 1 + (tower.consecutiveHits - 1) * 0.25)
+    }
+    const frost = tower.typeId === 'cryo_emitter' && tower.branch === 'A'
+    const shock = tower.typeId === 'plasma_mortar' && tower.branch === 'B'
+    const ion = tower.typeId === 'arc_tesla' && tower.branch === 'B'
     this.projectiles.push({
       id: this.nextProjectileId++, sourceTowerId: tower.id, targetEnemyId: target.id,
       x: tower.x, y: tower.y, lastTargetX: target.x, lastTargetY: target.y,
       towerTypeId: tower.typeId, sourceX: tower.x, sourceY: tower.y,
-      speed: projectileSpeed, damage: tower.damage, active: true,
-      splashRadius, slowMultiplier, slowDurationSec,
+      speed: projectileSpeed, damage, active: true, branch: tower.branch,
+      splashRadius: shock ? 1.35 : frost ? 1 : splashRadius,
+      slowMultiplier: shock ? 0.6 : frost ? 0.55 : ion ? 0.75 : slowMultiplier,
+      slowDurationSec: shock || ion ? 1.5 : slowDurationSec,
     })
-    tower.cooldownRemaining = tower.cooldown
+    tower.cooldownRemaining = tower.effectiveCooldown
   }
 
   private moveProjectiles(dt: number): void {
@@ -389,44 +587,130 @@ export class GameSimulation {
   }
 
   private impact(shot: ProjectileEntity, target: EnemyEntity | undefined): void {
-    const { lastTargetX: x, lastTargetY: y, splashRadius, slowMultiplier } = shot
-    const sourceTower = this.towers.find(t => t.id === shot.sourceTowerId)
-    if (splashRadius > 0) {
-      for (const enemy of this.enemies) {
-        if (enemy.alive && !enemy.escaped && Math.hypot(enemy.x - x, enemy.y - y) <= splashRadius + EPSILON) {
-          this.applyDamage(enemy, shot.damage, sourceTower)
+    const { lastTargetX: x, lastTargetY: y, splashRadius, slowMultiplier, towerTypeId, branch } = shot
+    const source = this.towers.find(t => t.id === shot.sourceTowerId)
+    const config = TOWER_CONFIGS[towerTypeId]
+    const event: HitEvent = {
+      x, y, splashRadius, slowed: slowMultiplier !== null,
+      sourceTowerId: shot.sourceTowerId, towerTypeId,
+      sourceX: shot.sourceX, sourceY: shot.sourceY,
+      targetEnemyId: shot.targetEnemyId, damage: 0,
+    }
+    const victims = this.enemies.filter(e => e.alive && !e.escaped)
+    const strike = (enemy: EnemyEntity, damage: number) => {
+      if (slowMultiplier !== null) {
+        enemy.slowMultiplier = Math.min(enemy.slowMultiplier, slowMultiplier)
+        enemy.slowRemainingSec = Math.max(enemy.slowRemainingSec, shot.slowDurationSec)
+      }
+      if (towerTypeId === 'cryo_emitter' && enemy !== target) return
+      const slayer = towerTypeId === 'railgun' && branch === 'B'
+        && (enemy.shield > 0 || enemy.typeId === 'elite' || enemy.typeId === 'rift_colossus')
+      const shieldFactor = towerTypeId === 'railgun' ? 1.5
+        : towerTypeId === 'arc_tesla' && branch === 'A' ? 2.2 : config.shieldMultiplier ?? 1
+      if (slayer || enemy.vulnerableMultiplier > 1 || (enemy.shield && shieldFactor > 1)
+        || (source && shot.damage > source.damage)) event.isCritOrBonus = true
+      const shielded = enemy.shield > 0
+      const dealt = this.applyDamage(enemy, damage * (slayer ? 1.5 : 1), source, shieldFactor)
+      if (splashRadius > 0 || enemy === target) event.damage += dealt
+      if (shielded && !enemy.shield) event.shieldBroken = true
+      if (!enemy.alive) return
+      if (towerTypeId === 'plasma_mortar' && branch === 'A') {
+        enemy.burnDps = 22
+        enemy.burnRemainingSec = 3
+        enemy.burnSourceTowerId = shot.sourceTowerId
+      }
+      const brittle = towerTypeId === 'cryo_emitter' && branch === 'B'
+      const ion = towerTypeId === 'arc_tesla' && branch === 'B'
+      if (brittle || ion || config.vulnerableMultiplier) {
+        const multiplier = brittle ? 1.25 : config.vulnerableMultiplier ?? 1.15
+        const durationSec = brittle ? 3 : config.vulnerableDurationSec ?? 2.5
+        if (multiplier > enemy.vulnerableMultiplier) {
+          enemy.vulnerableMultiplier = multiplier
+          enemy.vulnerableRemainingSec = durationSec
+        } else if (multiplier === enemy.vulnerableMultiplier) {
+          enemy.vulnerableRemainingSec = Math.max(enemy.vulnerableRemainingSec, durationSec)
         }
       }
-    } else if (target) {
-      if (slowMultiplier !== null) {
-        target.slowMultiplier = Math.min(target.slowMultiplier, slowMultiplier)
-        target.slowRemainingSec = Math.max(target.slowRemainingSec, shot.slowDurationSec)
-      }
-      this.applyDamage(target, shot.damage, sourceTower)
     }
-    this.hitEvents.push({
-      x, y, splashRadius, slowed: slowMultiplier !== null,
-      sourceTowerId: shot.sourceTowerId, towerTypeId: shot.towerTypeId,
-      sourceX: shot.sourceX, sourceY: shot.sourceY,
-      targetEnemyId: shot.targetEnemyId, damage: shot.damage,
-    })
+
+    if (splashRadius > 0) {
+      for (const enemy of victims) {
+        if (distance(enemy, event) <= splashRadius + EPSILON) strike(enemy, shot.damage)
+      }
+    } else if (target) {
+      strike(target, shot.damage)
+      if (config.chainCount && config.chainRange && config.chainFalloff) {
+        const visited = new Set([target])
+        let last = target
+        event.chainPoints = []
+        const hops = branch === 'A' ? 4 : config.chainCount
+        for (let i = 1; i <= hops; i++) {
+          const next = victims.filter(e => !visited.has(e) && distance(last, e) <= config.chainRange! + EPSILON)
+            .sort((a, b) => distance(last, a) - distance(last, b) || a.id - b.id)[0]
+          if (!next) break
+          strike(next, shot.damage * config.chainFalloff ** i)
+          event.chainPoints.push({ x: next.x, y: next.y })
+          visited.add(next)
+          last = next
+        }
+      } else if (towerTypeId === 'railgun' && branch === 'A') {
+        event.piercePoints = []
+        const dx = x - shot.sourceX
+        const dy = y - shot.sourceY
+        const length = Math.hypot(dx, dy)
+        const aligned = victims.filter(e => e !== target &&
+          (e.x - shot.sourceX) * dx + (e.y - shot.sourceY) * dy > 0 &&
+          Math.abs((e.x - x) * dy - (e.y - y) * dx) <= 0.4 * length &&
+          distance(e, target) <= config.range)
+        aligned.sort((a, b) => distance(target, a) - distance(target, b) || a.id - b.id)
+        for (const enemy of aligned.slice(0, 2)) {
+          strike(enemy, shot.damage * 0.65)
+          event.piercePoints.push({ x: enemy.x, y: enemy.y })
+        }
+      }
+    }
+    this.hitEvents.push(event)
   }
 
-  private applyDamage(enemy: EnemyEntity, damage: number, sourceTower?: TowerEntity): void {
-    if (sourceTower) sourceTower.totalDamageDealt += Math.min(enemy.hp, damage)
+  private applyDamage(enemy: EnemyEntity, damage: number, sourceTower?: TowerEntity, shieldFactor = 1): number {
+    damage *= enemy.vulnerableMultiplier
+    // Only the portion spent on shields receives the shield bonus.
+    const absorbed = Math.min(enemy.shield, damage * shieldFactor)
+    enemy.shield -= absorbed
+    if (absorbed > 0 && enemy.shield <= EPSILON) {
+      enemy.shield = 0
+      enemy.shieldBrokenTriggered = true
+    }
+    damage = Math.max(0, damage - absorbed / shieldFactor)
+    const dealt = absorbed + Math.min(enemy.hp, damage)
+    if (sourceTower) sourceTower.totalDamageDealt += dealt
     enemy.hp = Math.max(0, enemy.hp - damage)
-    if (enemy.hp > 0) return
+    if (enemy.hp > EPSILON) {
+      if (enemy.typeId === 'rift_colossus') this.checkBossPhase(enemy)
+      return dealt
+    }
+    enemy.hp = 0
     enemy.alive = false
-    if (enemy.rewardGranted) return
+    if (enemy.rewardGranted) return dealt
     enemy.rewardGranted = true
     if (sourceTower) sourceTower.killCount++
+    const rewardGold = enemy.rewardGold + (this.riftSurgeActive ? 2 : 0)
     this.killEvents.push({
       x: enemy.x, y: enemy.y, enemyTypeId: enemy.typeId,
-      rewardGold: enemy.rewardGold, isBoss: ENEMY_CONFIGS[enemy.typeId].isBoss,
+      rewardGold, isBoss: ENEMY_CONFIGS[enemy.typeId].isBoss,
     })
-    this.gold += enemy.rewardGold
+    this.gold += rewardGold
     this.kills++
     this.score += enemy.scoreValue
+    return dealt
+  }
+
+  consumeBossPhaseEvents(): BossPhaseEvent[] {
+    return this.bossEvents.splice(0)
+  }
+
+  consumeSupportEvents(): SupportEvent[] {
+    return this.supportEvents.splice(0)
   }
 
   consumeKillEvents(): KillEvent[] {
@@ -444,7 +728,9 @@ export class GameSimulation {
   getSnapshot(): SimulationSnapshot {
     return {
       status: this.status,
-      mapId: this.mapId,
+      mapId: this.mapId, difficultyId: this.difficultyId,
+      riftSurgeActive: this.riftSurgeActive, riftSurgeRemainingSec: this.riftSurgeRemainingSec,
+      earlyCallAvailable: this.canEarlyCallWave(), earlyCallBonusGold: this.earlyCallBonusGold,
       maxCoreHp: this.maxCoreHp,
       endlessMode: this.endlessMode,
       empCooldownRemaining: this.empCooldownRemaining,
@@ -457,6 +743,7 @@ export class GameSimulation {
       kills: this.kills,
       score: this.score,
       currentWaveIndex: this.currentWaveIndex,
+      clearedWaves: this.clearedWaves,
       totalWaves: this.config.waves.length,
       towers: this.towers.map(t => ({ ...t })),
       enemies: this.enemies.map(e => ({ ...e })),
@@ -465,6 +752,9 @@ export class GameSimulation {
   }
 
   reset(): void {
+    this.currentWaveStartTime = 0
+    this.bossEvents = []
+    this.supportEvents = []
     this.killEvents = []
     this.endlessMode = false
     this.empCooldownRemaining = 0

@@ -31,3 +31,9 @@ new Phaser.Game({
   callbacks: { preBoot: game => game.registry.set('hud', hud) },
   scene: [GameScene],
 })
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('/sw.js').catch(() => {})
+  })
+}

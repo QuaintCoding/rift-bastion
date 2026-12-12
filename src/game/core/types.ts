@@ -1,6 +1,7 @@
+import type { DifficultyId } from '../config/difficultyConfig'
 import type { EnemyTypeId } from '../config/enemyConfig'
-import type { MapId } from '../config/mapConfig'
-import type { TowerTypeId } from '../config/towerConfig'
+import type { MapId, TacticalTileType } from '../config/mapConfig'
+import type { TowerTypeId, Lv3Branch } from '../config/towerConfig'
 import type { WaveDefinition } from '../config/waveConfig'
 
 export interface GridCoord {
@@ -16,6 +17,7 @@ export interface WorldPoint {
 export type PlacementFailureReason =
   | 'out_of_bounds'
   | 'on_path'
+  | 'blocked'
   | 'occupied'
   | 'insufficient_gold'
   | 'game_over'
@@ -29,6 +31,14 @@ export type TargetingMode = 'first' | 'strongest' | 'weakest' | 'closest'
 export const TARGETING_MODES: TargetingMode[] = ['first', 'strongest', 'weakest', 'closest']
 
 export interface TowerEntity extends GridCoord, WorldPoint {
+  branch: Lv3Branch | null
+  tileBuff: TacticalTileType | null
+  jammedRemainingSec: number
+  consecutiveTargetId: number | null
+  consecutiveHits: number
+  effectiveCooldown: number
+  effectiveDamage: number
+  effectiveRange: number
   targetingMode: TargetingMode
   totalDamageDealt: number
   killCount: number
@@ -45,6 +55,18 @@ export interface TowerEntity extends GridCoord, WorldPoint {
 }
 
 export interface EnemyEntity extends WorldPoint {
+  waveNumber?: number
+  shield: number
+  maxShield: number
+  vulnerableRemainingSec: number
+  vulnerableMultiplier: number
+  burnRemainingSec: number
+  burnDps: number
+  burnSourceTowerId: number | null
+  phase2Triggered: boolean
+  speedBoostRemainingSec: number
+  auraHealTimer: number
+  shieldBrokenTriggered: boolean
   slowRemainingSec: number
   slowMultiplier: number
   id: number
@@ -69,6 +91,7 @@ interface AttackSource {
 }
 
 export interface ProjectileEntity extends WorldPoint, AttackSource {
+  branch: Lv3Branch | null
   slowMultiplier: number | null
   slowDurationSec: number
   id: number
@@ -82,6 +105,10 @@ export interface ProjectileEntity extends WorldPoint, AttackSource {
 }
 
 export interface HitEvent extends WorldPoint, AttackSource {
+  chainPoints?: WorldPoint[]
+  piercePoints?: WorldPoint[]
+  shieldBroken?: boolean
+  isCritOrBonus?: boolean
   slowed: boolean
   sourceTowerId: number
   targetEnemyId: number
@@ -112,7 +139,23 @@ export interface KillEvent extends WorldPoint {
   isBoss: boolean
 }
 
+export interface BossPhaseEvent extends WorldPoint {
+  mode: 'shield_surge' | 'summon_and_jam'
+  waveNumber: number
+  summonedCount: number
+  jammedTowerIds: number[]
+}
+
+export interface SupportEvent extends WorldPoint {
+  targetCount: number
+}
+
 export interface SimulationSnapshot {
+  readonly difficultyId: DifficultyId
+  readonly riftSurgeActive: boolean
+  readonly riftSurgeRemainingSec: number
+  readonly earlyCallAvailable: boolean
+  readonly earlyCallBonusGold: number
   readonly status: GameStatus
   readonly paused: boolean
   readonly speedMultiplier: 1 | 2 | 3
@@ -127,6 +170,7 @@ export interface SimulationSnapshot {
   readonly score: number
   readonly kills: number
   readonly currentWaveIndex: number
+  readonly clearedWaves: number
   readonly totalWaves: number
   readonly towers: readonly Readonly<TowerEntity>[]
   readonly enemies: readonly Readonly<EnemyEntity>[]
@@ -134,6 +178,7 @@ export interface SimulationSnapshot {
 }
 
 export interface SimulationConfig {
+  difficultyId?: DifficultyId
   mapId?: MapId
   initialGold: number
   initialCoreHp: number

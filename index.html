@@ -20,7 +20,7 @@
             <button id="title-mute"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z M16 8q4 4 0 8 M19 5q7 7 0 14"/></svg><span>사운드</span></button>
           </header>
           <h1 id="hero">RIFT <em>BASTION</em></h1>
-          <p>차원 균열 방어선 — 15웨이브 SF 타워 디펜스</p>
+          <p>3맵 · 3난이도 · 6포탑 · 무한 모드</p>
           <h2>작전 구역 선택</h2>
           <div class="maps">
             <button data-map="alpha_sector">
@@ -42,11 +42,20 @@
               <span></span>
             </button>
           </div>
-          <p id="record"></p>
+          <div class="difficulty-bar" role="group" aria-label="난이도">
+            <button data-difficulty="normal">보통</button>
+            <button data-difficulty="hard">어려움</button>
+            <button data-difficulty="extreme">극한</button>
+            <span id="difficulty-desc" aria-live="polite"></span>
+          </div>
+          <div class="records">
+            <p id="record"></p>
+            <button id="btn-sandbox-unlock">전체 포탑 체험 해금</button>
+          </div>
           <button class="primary" id="btn-start-game">작전 시작 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l7 7-7 7 M12 5l7 7-7 7"/></svg></button>
           <footer>
-            <div><img src="/assets/tower-pulse_cannon.png" alt="" /><img src="/assets/tower-railgun.png" alt="" /><img src="/assets/tower-cryo_emitter.png" alt="" /><img src="/assets/tower-plasma_mortar.png" alt="" /></div>
-            <span>타워 선택 후 빈 칸을 눌러 설치<br/>1–4 선택 · Q / E 스킬 · Space 일시정지</span>
+            <div id="tower-icons"></div>
+            <span>포탑 선택 후 빈 칸 클릭 또는 두 번 탭<br/>1–6 선택 · Q / E 스킬 · Space 일시정지</span>
           </footer>
         </div>
       </section>
@@ -86,7 +95,12 @@
             </section>
             <section id="inspector-panel" hidden>
               <h2><span id="tower-name"></span><small id="level"></small></h2>
+              <div class="badges"><span id="tile-buff"></span><span id="jam-alert" hidden>⚡ 교란 중</span></div>
               <div id="details"></div>
+              <div id="branch-actions" hidden>
+                <button id="btn-upgrade-a"><b></b><small></small></button>
+                <button id="btn-upgrade-b"><b></b><small></small></button>
+              </div>
               <div class="actions">
                 <button id="btn-targeting"></button><button id="btn-upgrade"></button>
                 <button id="btn-sell"></button><button id="btn-deselect">닫기</button>
@@ -109,9 +123,18 @@
                 <img src="/assets/tower-plasma_mortar.png" alt="" />
                 <b></b><span></span><small>범위</small><kbd>[4]</kbd>
               </button>
+              <button data-tower="arc_tesla">
+                <img src="/assets/tower-arc_tesla.png" alt="" />
+                <b></b><span></span><small>연쇄</small><kbd>[5]</kbd>
+              </button>
+              <button data-tower="orbital_beacon">
+                <img src="/assets/tower-orbital_beacon.png" alt="" />
+                <b></b><span></span><small>취약</small><kbd>[6]</kbd>
+              </button>
             </section>
             <div id="command-bar">
               <button id="btn-emp"></button><button id="btn-repair"></button>
+              <button id="btn-early-call" hidden disabled></button>
               <button class="primary" id="btn-wave"></button>
             </div>
           </aside>
@@ -121,6 +144,7 @@
         <strong class="eyebrow">MISSION REPORT</strong>
         <h2 id="result-heading"></h2>
         <b id="new-record">★ NEW RECORD!</b>
+        <p id="unlock-banner" hidden></p>
         <dl>
           <dt>최종 점수</dt><dd id="final-score"></dd>
           <dt>최고 점수</dt><dd id="final-best"></dd>

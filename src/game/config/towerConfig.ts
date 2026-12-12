@@ -1,10 +1,36 @@
+import type { MapId } from './mapConfig'
 import { CRYO_SLOW_DURATION_SEC, CRYO_SLOW_MULTIPLIER, MORTAR_SPLASH_RADIUS, SELL_REFUND_RATE } from './constants'
 
-export type TowerTypeId = 'pulse_cannon' | 'railgun' | 'cryo_emitter' | 'plasma_mortar'
-export const TOWER_IDS: TowerTypeId[] = ['pulse_cannon', 'railgun', 'cryo_emitter', 'plasma_mortar']
+export type TowerTypeId = 'pulse_cannon' | 'railgun' | 'cryo_emitter' | 'plasma_mortar' | 'arc_tesla' | 'orbital_beacon'
+export type Lv3Branch = 'A' | 'B'
+export const TOWER_IDS: TowerTypeId[] = ['pulse_cannon', 'railgun', 'cryo_emitter', 'plasma_mortar', 'arc_tesla', 'orbital_beacon']
 export const M1_TOWER_IDS: TowerTypeId[] = ['pulse_cannon']
 
-export const TOWER_CONFIGS = {
+interface TowerDefinition {
+  id: TowerTypeId
+  nameKo: string
+  nameEn: string
+  roleKo: string
+  hotkey: string
+  accentColor: string
+  cost: number
+  damage: number
+  range: number
+  cooldown: number
+  projectileSpeed: number
+  slowMultiplier: number | null
+  slowDurationSec: number
+  splashRadius: number
+  chainCount?: number
+  chainRange?: number
+  chainFalloff?: number
+  shieldMultiplier?: number
+  vulnerableDurationSec?: number
+  vulnerableMultiplier?: number
+  unlockByMap?: MapId
+}
+
+export const TOWER_CONFIGS: Record<TowerTypeId, Readonly<TowerDefinition>> = {
   pulse_cannon: {
     id: 'pulse_cannon', nameKo: '펄스 캐논', nameEn: 'Pulse Cannon',
     roleKo: '기본 단일 공격', hotkey: '1', accentColor: '#22d3ee',
@@ -29,7 +55,49 @@ export const TOWER_CONFIGS = {
     cost: 180, damage: 36, range: 3, cooldown: 1.6, projectileSpeed: 8.5,
     slowMultiplier: null, slowDurationSec: 0, splashRadius: MORTAR_SPLASH_RADIUS,
   },
-} as const
+  arc_tesla: {
+    id: 'arc_tesla', nameKo: '아크 테슬라', nameEn: 'Arc Tesla',
+    roleKo: '연쇄·실드 파쇄', hotkey: '5', accentColor: '#a855f7',
+    cost: 150, damage: 24, range: 2.6, cooldown: 0.95, projectileSpeed: 24,
+    slowMultiplier: null, slowDurationSec: 0, splashRadius: 0,
+    chainCount: 2, chainRange: 1.6, chainFalloff: 0.78, shieldMultiplier: 1.6, unlockByMap: 'alpha_sector',
+  },
+  orbital_beacon: {
+    id: 'orbital_beacon', nameKo: '오비탈 비콘', nameEn: 'Orbital Beacon',
+    roleKo: '초장거리·취약', hotkey: '6', accentColor: '#f59e0b',
+    cost: 210, damage: 52, range: 4.2, cooldown: 1.45, projectileSpeed: 28,
+    slowMultiplier: null, slowDurationSec: 0, splashRadius: 0,
+    vulnerableDurationSec: 2.5, vulnerableMultiplier: 1.15, unlockByMap: 'obsidian_spiral',
+  },
+}
+
+type BranchDefinition = { id: string; nameKo: string; descKo: string }
+export const TOWER_BRANCHES: Record<TowerTypeId, Record<Lv3Branch, BranchDefinition>> = {
+  pulse_cannon: {
+    A: { id: 'rapid_overclock', nameKo: '초고속 연사', descKo: '공격 속도 +35%' },
+    B: { id: 'tactical_relay', nameKo: '전술 지휘 중계', descKo: '주변 타워 공속 +18% 오라' },
+  },
+  railgun: {
+    A: { id: 'pierce_beam', nameKo: '관통 빔', descKo: '경로 선상 최대 2기 65% 관통' },
+    B: { id: 'colossus_slayer', nameKo: '거신 처형자', descKo: '보스·엘리트·실드 +50% 피해' },
+  },
+  cryo_emitter: {
+    A: { id: 'frost_field', nameKo: '광역 동결 장판', descKo: '반경 1.0 광역 감속 0.55×' },
+    B: { id: 'brittle_shatter', nameKo: '취약 파쇄', descKo: '피격 적 3초간 받는 피해 +25%' },
+  },
+  plasma_mortar: {
+    A: { id: 'thermite_napalm', nameKo: '테르밋 소이탄', descKo: '3초간 초당 22 화상 지속피해' },
+    B: { id: 'seismic_shockwave', nameKo: '초대형 충격파', descKo: '폭발 반경 1.35 + 0.6× 감속' },
+  },
+  arc_tesla: {
+    A: { id: 'overvolt_storm', nameKo: '과전압 폭풍', descKo: '연쇄 4기 확대 · 실드 2.2× 피해' },
+    B: { id: 'ion_disruptor', nameKo: '이온 교란기', descKo: '연쇄 적 감속 0.75× · 취약 +15%' },
+  },
+  orbital_beacon: {
+    A: { id: 'solar_lance', nameKo: '솔라 랜스', descKo: '동일 표적 연속 타격마다 +25% (최대 2×)' },
+    B: { id: 'orbital_grid', nameKo: '궤도 지원망', descKo: '주변 타워 공격력 +15% · 사거리 +10%' },
+  },
+}
 
 export function getUpgradeCost(baseCost: number, currentLevel: number): number | null {
   if (currentLevel === 1) return Math.round(baseCost * 0.75)
