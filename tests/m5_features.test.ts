@@ -155,6 +155,23 @@ describe('EMP overload and core repair', () => {
 })
 
 describe('maps, endless waves and speed', () => {
+  it('blocks the Crimson Nexus route and simulates the opening wave', () => {
+    const sim = new GameSimulation({ mapId: 'crimson_nexus' })
+    expect(sim.getSnapshot().mapId).toBe('crimson_nexus')
+    expect(sim.path.totalLength).toBe(34)
+    expect(sim.path.pathCellKeys.size).toBe(35)
+    expect(sim.path.samplePositionAtDistance(34)).toEqual({ x: 15.5, y: 8.5, reachedEnd: true })
+    for (const [col, row] of [[0, 1], [3, 5], [5, 8], [7, 4], [9, 2], [11, 6], [15, 8]]) {
+      expect(sim.canPlaceTower(col, row)).toEqual({ ok: false, reason: 'on_path' })
+    }
+    expect(sim.placeTower(2, 2).ok).toBe(true)
+    expect(sim.placeTower(5, 5, 'railgun').ok).toBe(true)
+    expect(sim.startWave()).toBe(true)
+    for (let i = 0; i < 2400; i++) sim.step(FIXED_STEP_SEC)
+    expect(sim.status).toBe('wave_clear')
+    expect(sim.kills).toBe(10)
+  })
+
   it('plays on the 33-unit Obsidian path and honors explicit waypoints', () => {
     const mapId = 'obsidian_spiral'
     const sim = new GameSimulation({ mapId })

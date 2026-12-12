@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FIXED_STEP_SEC, INITIAL_CORE_HP, INITIAL_GOLD } from '../src/game/config/constants'
+import type { MapId } from '../src/game/config/mapConfig'
 import type { TowerTypeId } from '../src/game/config/towerConfig'
 import { ALL_WAVES } from '../src/game/config/waveConfig'
 import { GameSimulation } from '../src/game/core/simulation'
@@ -10,17 +11,21 @@ const rail = 'railgun'
 const cryo = 'cryo_emitter'
 const mortar = 'plasma_mortar'
 
-const plans: Record<string, Build[]> = {
-  balanced: [[pulse, 3, 3], [rail, 8, 6], [cryo, 5, 6], [mortar, 5, 5],
-    [pulse, 10, 4], [rail, 11, 5], [mortar, 8, 5]],
-  sniper: [[rail, 5, 5], [pulse, 8, 6], [cryo, 5, 6], [rail, 8, 5],
-    [rail, 11, 5], [pulse, 10, 4], [rail, 3, 3]],
-  splash: [[mortar, 5, 5], [pulse, 8, 6], [cryo, 5, 6], [pulse, 3, 3],
-    [mortar, 8, 5], [pulse, 10, 4], [mortar, 11, 5]],
-}
+const plans: [string, MapId, Build[]][] = [
+  ['balanced', 'alpha_sector', [[pulse, 3, 3], [rail, 8, 6], [cryo, 5, 6], [mortar, 5, 5],
+    [pulse, 10, 4], [rail, 11, 5], [mortar, 8, 5]]],
+  ['sniper', 'alpha_sector', [[rail, 5, 5], [pulse, 8, 6], [cryo, 5, 6], [rail, 8, 5],
+    [rail, 11, 5], [pulse, 10, 4], [rail, 3, 3]]],
+  ['splash', 'alpha_sector', [[mortar, 5, 5], [pulse, 8, 6], [cryo, 5, 6], [pulse, 3, 3],
+    [mortar, 8, 5], [pulse, 10, 4], [mortar, 11, 5]]],
+  ['obsidian_spiral', 'obsidian_spiral', [[pulse, 4, 7], [rail, 7, 4], [cryo, 6, 3], [mortar, 6, 2],
+    [pulse, 9, 2], [rail, 8, 3], [mortar, 9, 5]]],
+  ['crimson_nexus', 'crimson_nexus', [[pulse, 2, 2], [rail, 5, 5], [cryo, 4, 6], [mortar, 5, 7],
+    [pulse, 8, 3], [rail, 9, 5], [mortar, 6, 5]]],
+]
 
-function play(plan: Build[], speed: 1 | 2, upgrade = true) {
-  const sim = new GameSimulation()
+function play(plan: Build[], speed: 1 | 2, mapId: MapId, upgrade = true) {
+  const sim = new GameSimulation({ mapId })
   sim.setSpeedMultiplier(speed)
   let frames = 0
   while (sim.startWave()) {
@@ -61,10 +66,16 @@ describe('campaign balance', () => {
     }
   })
 
-  for (const [name, plan] of Object.entries(plans)) {
+  it('keeps the M7 final wave health multipliers', () => {
+    expect(ALL_WAVES[14].groups.map(g => [g.enemyTypeId, g.hpMultiplier])).toEqual([
+      ['rift_colossus', 1.85], ['juggernaut', 2.6], ['runner', 3.2],
+    ])
+  })
+
+  for (const [name, mapId, plan] of plans) {
     it(name, () => {
-      const { seconds, ...result } = play(plan, 1)
-      const { seconds: fastSeconds, ...fast } = play(plan, 2)
+      const { seconds, ...result } = play(plan, 1, mapId)
+      const { seconds: fastSeconds, ...fast } = play(plan, 2, mapId)
       console.info(name, result, seconds, fastSeconds)
       expect(fast).toEqual(result)
       expect(Math.abs(seconds / 2 - fastSeconds)).toBeLessThan(ALL_WAVES.length * FIXED_STEP_SEC)
@@ -78,8 +89,8 @@ describe('campaign balance', () => {
 
   it('defeats a single unupgraded Pulse Cannon early', () => {
     const plan: Build[] = [[pulse, 3, 3]]
-    const result = play(plan, 1, false)
-    const fast = play(plan, 2, false)
+    const result = play(plan, 1, 'alpha_sector', false)
+    const fast = play(plan, 2, 'alpha_sector', false)
     console.info('neglect', result, fast.seconds)
     expect(fast).toEqual({ ...result, seconds: fast.seconds })
     expect(result.status).toBe('defeat')

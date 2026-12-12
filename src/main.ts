@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import './styles/main.css'
 import Phaser from 'phaser'
 import { GameScene, GAME_WIDTH, GAME_HEIGHT } from './game/scenes/GameScene'
@@ -10,7 +11,7 @@ declare global {
 }
 
 const hud = new HudController()
-window.__RIFT_BASTION__ = hud.api
+if (import.meta.env.DEV) window.__RIFT_BASTION__ = hud.api
 
 new Phaser.Game({
   type: Phaser.AUTO,

@@ -52,7 +52,8 @@ em { color: var(--cyan); text-shadow: 0 0 28px #11dfff55 }
 .brief p { font-size: clamp(12px,3.6vw,17px); color: #dceeff }
 .brief h2 { margin: clamp(22px,5vh,56px) 0 10px }
 .maps, .actions, #tower-palette, #command-bar, .controls, .stats { display: grid; gap: 8px }
-.maps, .actions, #tower-palette { grid-template-columns: repeat(2,minmax(0,1fr)) }
+.maps { grid-template-columns: minmax(0, 1fr) }
+.actions, #tower-palette { grid-template-columns: repeat(2,minmax(0,1fr)) }
 .maps button {
   position: relative; flex-direction: column; align-items: stretch;
   padding: clamp(10px,3vw,20px); background: #091728ec; text-align: left;
@@ -69,7 +70,8 @@ em { color: var(--cyan); text-shadow: 0 0 28px #11dfff55 }
   background: repeating-linear-gradient(#76ceff15 0 1px,transparent 1px 14px),
     repeating-linear-gradient(90deg,#76ceff15 0 1px,transparent 1px 14px);
 }
-.maps button+button :is(svg,small) { color: #c8a4ff; stroke: #c8a4ff }
+.maps [data-map=crimson_nexus] :is(svg,small) { color: #fb7185; stroke: #fb7185 }
+.maps [data-map=obsidian_spiral] :is(svg,small) { color: #c8a4ff; stroke: #c8a4ff }
 .maps polyline { filter: drop-shadow(0 0 2px currentColor) }
 #record { margin: 12px 0 18px }
 #btn-start-game { width: 100%; min-height: 58px; font-size: 20px; gap: 16px }
@@ -77,8 +79,31 @@ footer { margin-top: 18px; flex-wrap: wrap }
 footer img { width: clamp(34px,10vw,54px) }
 @media (min-width:760px) {
   #title-screen { background: linear-gradient(90deg,#040b17fa,#040b17cb 46%,transparent 85%),url(/assets/bg-title.jpg) center / cover }
-  .brief { margin-left: 7vw; width: min(54vw,580px) }
+  .brief { margin-left: 6vw; width: min(82vw,680px) }
+  .maps { grid-template-columns: repeat(3, minmax(0, 1fr)) }
   h1 { font-size: min(6.6vw,72px) }
+}
+
+@media (max-width:759px) {
+  .maps button {
+    display: grid; grid-template-columns: 1fr 32%; gap: 2px 8px;
+    align-items: center; padding: 10px 32px 10px 14px;
+  }
+  .maps svg { grid-area: 1 / 2 / 4 / 3; height: 58px }
+  .maps button[aria-pressed=true]::after { top: 45% }
+  .brief h2 { margin-top: 20px }
+}
+@media (max-height:540px) and (min-width:760px) {
+  .brief { margin: 6px auto }
+  .brief header { float: right }
+  .brief header strong, .brief footer { display: none }
+  h1 { margin: 0; font-size: 32px }
+  .brief p { font-size: 13px }
+  .brief h2, #record { margin: 6px 0 }
+  .maps button { padding: 8px 14px; gap: 2px }
+  .maps b { font-size: 17px }
+  .maps svg { height: 54px }
+  #btn-start-game { min-height: 46px }
 }
 
 #game-shell { display: flex; flex-direction: column; gap: 8px }
@@ -94,7 +119,20 @@ footer img { width: clamp(34px,10vw,54px) }
 .controls button { flex-direction: column; font-size: 12px; gap: 1px; padding: 1px }
 .controls svg { color: var(--cyan) }
 #play-layout { display: grid; gap: 8px; grid-template-columns: minmax(0,1fr); min-height: 0 }
-#stage-wrap { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 10; min-width: 0; min-height: 0 }
+#stage-wrap { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 10; min-width: 0; min-height: 0 }
+#boss-bar {
+  position: absolute; z-index: 1; top: 2%; pointer-events: none;
+  display: grid; grid-template-columns: 1fr auto; gap: 4px 8px;
+  width: min(92%, 380px); padding: 6px 12px; border: 1px solid #fb718588;
+  background: #130d1cef; border-radius: 6px; box-shadow: 0 3px 15px #0007;
+  font-size: clamp(11px, 2vw, 13px); color: #ffbdc7;
+}
+#boss-hp { font-family: monospace; color: white }
+.boss-track { grid-column: 1 / -1; background: #572439; overflow: hidden; border-radius: 3px }
+#boss-fill {
+  height: 5px; background: linear-gradient(90deg,#e11d48,#fda4af);
+  transform-origin: left; transition: transform 100ms linear;
+}
 #phaser-root { width: 100%; aspect-ratio: 16 / 10; position: relative; overflow: hidden; box-shadow: 0 0 0 1px #4ddfff48 }
 #phaser-root, canvas { touch-action: none }
 canvas { position: absolute; display: block; cursor: crosshair }
@@ -140,6 +178,10 @@ kbd { display: none }
   .controls button { flex-direction: row; gap: 5px; font-size: 13px }
   .stats b { font-size: 18px }
   #tactical-dock { padding: 12px; gap: 12px }
+}
+@media (max-height:540px) and (orientation:landscape), (max-width:559px) {
+  #boss-bar { top: 1%; width: min(88%, 280px); padding: 2px 8px; gap: 1px 6px; font-size: 11px }
+  #boss-fill { height: 3px }
 }
 @media (max-height:540px) and (orientation:landscape) {
   #top-hud { height: 44px; padding: 0; overflow-x: auto; scrollbar-width: none }

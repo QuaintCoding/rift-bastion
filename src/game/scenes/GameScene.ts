@@ -11,6 +11,11 @@ export const GAME_WIDTH = GRID_COLS * S
 export const GAME_HEIGHT = GRID_ROWS * S
 const cyan = 0x52efff
 const violet = 0xbe8cff
+const boards = {
+  alpha_sector: { key: 'map-alpha', color: cyan },
+  obsidian_spiral: { key: 'map-obsidian', color: violet },
+  crimson_nexus: { key: 'map-crimson', color: 0xfb7185 },
+}
 const towerSize: Record<TowerTypeId, number> = {
   pulse_cannon: 58, railgun: 72, cryo_emitter: 56, plasma_mortar: 62,
 }
@@ -38,7 +43,7 @@ export class GameScene extends Phaser.Scene {
   constructor() { super('GameScene') }
 
   preload() {
-    for (const key of ['map-alpha','map-obsidian']) this.load.image(key, '/assets/' + key + '.jpg')
+    for (const { key } of Object.values(boards)) this.load.image(key, '/assets/' + key + '.jpg')
     for (const key of [
       ...TOWER_IDS.map(id => 'tower-' + id),
       ...Object.keys(enemySize).map(id => 'enemy-' + id),
@@ -81,9 +86,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private drawBoard(sim: GameSimulation) {
-    const alpha = sim.mapId === 'alpha_sector'
-    const mapKey = alpha ? 'map-alpha' : 'map-obsidian'
-    const color = alpha ? cyan : violet
+    const { key: mapKey, color } = boards[sim.mapId]
     const path = sim.path
     if (this.textures.exists(mapKey)) {
       this.add.image(448,280,mapKey).setDisplaySize(GAME_WIDTH,GAME_HEIGHT).setTint(0xbfcfe0)
@@ -142,13 +145,19 @@ export class GameScene extends Phaser.Scene {
       }
       image = this.add.image(x,y,key).setDisplaySize(size,size).setDepth(enemy ? 2 : 1)
       pool.set(id,image)
+      if (!enemy && !this.motion.matches) {
+        const { scaleX, scaleY } = image
+        image.setScale(scaleX * .78, scaleY * .78)
+        this.tweens.add({ targets: image, scaleX, scaleY, duration: 140, ease: 'Back.easeOut' })
+      }
     }
-    image.setPosition(x,y).setRotation(angle)
+    return image.setPosition(x,y).setRotation(angle)
   }
 
   private prune(pool: Pool, entities: { id: number }[]) {
     for (const [id,image] of pool) {
       if (!entities.some(e => e.id === id)) {
+        this.tweens.killTweensOf(image)
         image.destroy()
         pool.delete(id)
       }
@@ -186,7 +195,15 @@ export class GameScene extends Phaser.Scene {
       const x = e.x*S, y = e.y*S, size = enemySize[e.typeId]
       const next = s.path.samplePositionAtDistance(e.pathProgress+.24)
       const angle = Math.atan2(next.y-e.y,next.x-e.x)
-      this.sprite(this.enemySprites,e.id,'enemy-'+e.typeId,size,x,y,angle)
+      const sprite = this.sprite(this.enemySprites,e.id,'enemy-'+e.typeId,size,x,y,angle)
+      if (sprite) {
+        if (e.hp < (sprite.getData('hp') ?? e.maxHp)) {
+          sprite.setTintFill(0xffffff).setData('flashUntil', time + 70)
+        } else if (sprite.isTinted && time >= sprite.getData('flashUntil')) {
+          sprite.clearTint()
+        }
+        sprite.setData('hp', e.hp)
+      }
       if (e.slowRemainingSec > 0) front.lineStyle(3,0x92edff,.95).strokeCircle(x,y,size*.5)
       const left = Phaser.Math.Clamp(x-size/2,2,GAME_WIDTH-size-2)
       const top = Math.max(2,y-size/2-7)

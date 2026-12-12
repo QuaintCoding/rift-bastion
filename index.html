@@ -35,6 +35,12 @@
               <svg viewBox="-1 0 17 10" aria-hidden="true"><polyline/></svg>
               <span></span>
             </button>
+            <button data-map="crimson_nexus">
+              <small>SECTOR &nbsp; 03</small>
+              <b>크림슨 넥서스</b>
+              <svg viewBox="-1 0 17 10" aria-hidden="true"><polyline/></svg>
+              <span></span>
+            </button>
           </div>
           <p id="record"></p>
           <button class="primary" id="btn-start-game">작전 시작 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l7 7-7 7 M12 5l7 7-7 7"/></svg></button>
@@ -64,7 +70,14 @@
           </div>
         </header>
         <div id="play-layout">
-          <section id="stage-wrap" aria-label="전장"><div id="phaser-root"></div></section>
+          <section id="stage-wrap" aria-label="전장">
+            <div id="phaser-root"></div>
+            <div id="boss-bar" hidden>
+              <strong>BOSS · 리프트 콜로서스</strong>
+              <span id="boss-hp"></span>
+              <div class="boss-track"><div id="boss-fill"></div></div>
+            </div>
+          </section>
           <aside id="tactical-dock" aria-label="전술 지휘">
             <div id="status-banner" role="status" aria-live="polite"></div>
             <section id="wave-intel-panel">

@@ -1,7 +1,7 @@
 import { GRID_COLS, GRID_ROWS } from './constants'
 import type { GridCoord } from '../core/types'
 
-export type MapId = 'alpha_sector' | 'obsidian_spiral'
+export type MapId = 'alpha_sector' | 'obsidian_spiral' | 'crimson_nexus'
 export interface MapDefinition {
   id: MapId
   nameKo: string
@@ -11,7 +11,7 @@ export interface MapDefinition {
   waypoints: GridCoord[]
 }
 
-export const MAP_IDS: MapId[] = ['alpha_sector', 'obsidian_spiral']
+export const MAP_IDS: MapId[] = ['alpha_sector', 'obsidian_spiral', 'crimson_nexus']
 export const MAP_CONFIGS: Record<MapId, MapDefinition> = {
   alpha_sector: {
     id: 'alpha_sector', nameKo: '알파 섹터', subtitleKo: '표준 전술 방어선 (27셀)',
@@ -27,6 +27,14 @@ export const MAP_CONFIGS: Record<MapId, MapDefinition> = {
     waypoints: [
       { col: 0, row: 8 }, { col: 5, row: 8 }, { col: 5, row: 1 }, { col: 10, row: 1 },
       { col: 10, row: 8 }, { col: 13, row: 8 }, { col: 13, row: 4 }, { col: 15, row: 4 },
+    ],
+  },
+  crimson_nexus: {
+    id: 'crimson_nexus', nameKo: '크림슨 넥서스', subtitleKo: '이중 교차 화망 (34셀)',
+    cols: GRID_COLS, rows: GRID_ROWS,
+    waypoints: [
+      { col: 0, row: 1 }, { col: 3, row: 1 }, { col: 3, row: 8 }, { col: 7, row: 8 },
+      { col: 7, row: 2 }, { col: 11, row: 2 }, { col: 11, row: 8 }, { col: 15, row: 8 },
     ],
   },
 }

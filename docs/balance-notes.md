@@ -34,20 +34,20 @@ Each group lists enemy count and type followed by **first spawn / interval / HP 
 | 5 | 1 Elite (2 / – / 1×)<br>6 Drone (0.3 / 1 / 1.3×)<br>4 Runner (4 / 0.65 / 1.25×) | 157 |
 | 6 | 7 Drone (0.3 / 0.6 / 1.5×)<br>7 Runner (3 / 0.65 / 1.5×) | 154 |
 | 7 | 4 Juggernaut (0.3 / 2 / 1.3×)<br>7 Runner (2 / 0.75 / 1.6×) | 170 |
-| 8 | 8 Drone (1 / 0.5 / 1.8×)<br>4 Juggernaut (0.3 / 1.9 / 1.5×) | 196 |
-| 9 | 3 Juggernaut (0.3 / 2 / 1.7×)<br>5 Drone (2 / 0.7 / 2×)<br>6 Runner (4 / 0.6 / 2×) | 195 |
-| 10 | 2 Elite (0.3 / 4 / 1.6×)<br>6 Drone (1 / 0.6 / 2×)<br>5 Runner (4 / 0.55 / 2×) | 212 |
-| 11 | 5 Juggernaut (0.3 / 1.6 / 1.9×)<br>8 Runner (3 / 0.55 / 2.4×) | 205 |
-| 12 | 9 Drone (1 / 0.45 / 2.6×)<br>5 Juggernaut (0.3 / 1.5 / 2.1×) | 233 |
-| 13 | 5 Juggernaut (0.3 / 1.4 / 2.4×)<br>5 Drone (2 / 0.55 / 2.8×)<br>6 Runner (4 / 0.5 / 2.8×) | 245 |
-| 14 | 6 Juggernaut (0.3 / 1.3 / 2.6×)<br>6 Drone (2 / 0.5 / 3×)<br>6 Runner (5 / 0.45 / 3×) | 282 |
-| 15 | 1 Rift Colossus (0.3 / – / 1.6×)<br>4 Juggernaut (2 / 1.8 / 2.4×)<br>8 Runner (6 / 0.5 / 3×) | 330 |
+| 8 | 8 Drone (1 / 0.5 / 2×)<br>4 Juggernaut (0.3 / 1.9 / 1.7×) | 196 |
+| 9 | 3 Juggernaut (0.3 / 2 / 1.9×)<br>5 Drone (2 / 0.7 / 2.25×)<br>6 Runner (4 / 0.6 / 2.25×) | 195 |
+| 10 | 2 Elite (0.3 / 4 / 1.8×)<br>6 Drone (1 / 0.6 / 2.25×)<br>5 Runner (4 / 0.55 / 2.25×) | 212 |
+| 11 | 5 Juggernaut (0.3 / 1.6 / 2.15×)<br>8 Runner (3 / 0.55 / 2.7×) | 205 |
+| 12 | 9 Drone (1 / 0.45 / 2.9×)<br>5 Juggernaut (0.3 / 1.5 / 2.35×) | 233 |
+| 13 | 5 Juggernaut (0.3 / 1.4 / 2.65×)<br>5 Drone (2 / 0.55 / 3.1×)<br>6 Runner (4 / 0.5 / 3.1×) | 245 |
+| 14 | 6 Juggernaut (0.3 / 1.3 / 2.8×)<br>6 Drone (2 / 0.5 / 3.2×)<br>6 Runner (5 / 0.45 / 3.2×) | 282 |
+| 15 | 1 Rift Colossus (0.3 / – / 1.85×)<br>4 Juggernaut (2 / 1.8 / 2.6×)<br>8 Runner (6 / 0.5 / 3.2×) | 330 |
 
-Wave 1 keeps the prototype timing and pays 120 gold, enough for Cryo or a Pulse upgrade. Waves 2–4 tighten spacing and introduce fast runners and high-HP juggernauts. Waves 5 and 10 pair elites with delayed runners that can overtake the lead group. Waves 6–9 and 11–14 increase HP without increasing kill rewards. Wave 12 spaces drones about 0.50 cells apart on straight paths, bringing adjacent drones within mortar range. The final boss has 3,520 HP and draws fire while escorts advance. The first tested schedule met the economy and survival goals without changing base stats.
+Wave 1 keeps the prototype timing and pays 120 gold, enough for Cryo or a Pulse upgrade. Waves 2–4 tighten spacing and introduce fast runners and high-HP juggernauts. Waves 5 and 10 pair elites with delayed runners that can overtake the lead group. Waves 6–9 and 11–14 increase HP without increasing kill rewards. Wave 12 spaces drones about 0.50 cells apart on straight paths, bringing adjacent drones within mortar range. M7 raises group HP by about 10–13% on waves 8–13 and 7–8% on wave 14. Wave 15 raises the Colossus from 1.6× (3,520 HP) to 1.85× (4,070 HP), Juggernauts from 2.4× to 2.6× and Runners from 3× to 3.2×. Cryo keeps targets in range longer for upgraded Railguns and Mortars. Spawn timing, rewards and waves 1–7 are unchanged.
 
 ## Reproducing the runs
 
-Run `npm.cmd run test -- tests/balance.test.ts`. The test uses the default simulation at 60 frames per second. Before each wave's first tick it buys the next affordable towers in the listed order. Once all seven are built, it upgrades the line to level 2 and then level 3 in order. Purchases stop at the first unaffordable step. No sales, pauses or mid-wave spending occur.
+Run `npm.cmd run test -- tests/balance.test.ts --silent=false --reporter=verbose`. The test uses the default simulation at 60 frames per second. Before each wave's first tick it buys the next affordable towers in the listed order. Once all seven are built, it upgrades the line to level 2 and then level 3 in order. Purchases stop at the first unaffordable step. No sales, pauses or mid-wave spending occur.
 
 Coordinates are zero-based (column, row).
 
@@ -56,13 +56,22 @@ Coordinates are zero-based (column, row).
 - **Splash** builds Mortar (5,5), Pulse (8,6), Cryo (5,6), Pulse (3,3), Mortar (8,5), Pulse (10,4), Mortar (11,5).
 - **Neglect** buys one Pulse (3,3) and never upgrades it.
 
-| Strategy | Outcome | Core HP | Gold left | 1× seconds | 2× seconds |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Balanced | Victory, wave 15 | 20 | 465 | 334.78 | 167.43 |
-| Sniper | Victory, wave 15 | 20 | 367 | 333.13 | 166.62 |
-| Splash | Victory, wave 15 | 20 | 367 | 344.55 | 172.32 |
-| Neglect | Defeat, wave 4 | 0 | 386 | 122.28 | 61.15 |
+- **Obsidian** builds Pulse (4,7), Railgun (7,4), Cryo (6,3), Mortar (6,2), Pulse (9,2), Railgun (8,3), Mortar (9,5).
+- **Crimson** builds Pulse (2,2), Railgun (5,5), Cryo (4,6), Mortar (5,7), Pulse (8,3), Railgun (9,5), Mortar (6,5).
 
-All three wins earned 2,899 gold and 6,125 points from 190 kills. Balanced finished with its last mortar at level 2. All other winning towers reached level 3. Neglect earned 186 gold from 17 kills. Results matched across speeds. The 2× runs round each wave up to a whole display frame.
+## M7 measurements
 
-Combat alone took 5.55–5.74 minutes at 1×, well below the brief’s 15–25 minute session target. These runs exclude player planning time. Measure human sessions before lengthening waves. The three clean clears establish feasibility but leave the difficulty for less efficient builds unmeasured.
+Each timing pair gives combat seconds at 1× / 2×. Both runs used the same placement and upgrade plan. For the new Crimson Nexus route, the baseline uses the original wave schedule on the new geometry. Outcome, core HP and remaining gold were unchanged across schedules and speeds.
+
+| Map | Plan | Outcome | HP | Gold left | Before (s) | M7 (s) |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| 알파 섹터 | Balanced | Victory W15 | 20 | 465 | 334.78 / 167.43 | 347.88 / 174.02 |
+| 알파 섹터 | Sniper | Victory W15 | 20 | 367 | 333.13 / 166.62 | 339.28 / 169.70 |
+| 알파 섹터 | Splash | Victory W15 | 20 | 367 | 344.55 / 172.32 | 353.85 / 176.97 |
+| 알파 섹터 | Neglect | Defeat W4 | 0 | 386 | 122.28 / 61.15 | 122.28 / 61.15 |
+| 옵시디언 회랑 | Obsidian | Victory W15 | 20 | 465 | 321.38 / 160.75 | 330.20 / 165.15 |
+| 크림슨 넥서스 | Crimson | Victory W15 | 20 | 465 | 326.45 / 163.28 | 346.13 / 173.13 |
+
+Each victory earned 2,899 gold and 6,125 points from 190 kills. Balanced, Obsidian and Crimson finished with the last Mortar at level 2. All other winning towers reached level 3. Neglect earned 186 gold from 17 kills. The 2× runs round each wave up to a whole display frame.
+
+M7 added 6.15–19.68 seconds at 1×. Combat took 5.50–5.90 minutes excluding player planning. All five plans cleared without leaks, so these runs establish clearability but leave the difficulty of less efficient builds and the 15–25 minute human session target unmeasured.

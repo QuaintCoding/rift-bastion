@@ -286,9 +286,31 @@ export class HudController {
       if (this.autoElapsed >= 1.2) this.startWave()
     }
     if (performance.now() >= this.nextRefresh || this.dialog.open) this.refresh()
+    else if (s.status === 'wave_active' || !this.bossBar.hidden) this.renderBoss()
+  }
+
+  private readonly bossBar = el('boss-bar')
+  private readonly bossHp = el('boss-hp')
+  private readonly bossFill = el('boss-fill')
+
+  private renderBoss() {
+    const s = this.sim
+    const boss = s.status === 'wave_active' && s.enemies.find(e =>
+      e.typeId === 'rift_colossus' && e.alive && !e.escaped && e.hp > 0)
+    const bar = this.bossBar
+    if (!boss) {
+      if (!bar.hidden) bar.hidden = true
+      return
+    }
+    if (bar.hidden) bar.hidden = false
+    const label = Math.ceil(boss.hp) + ' / ' + Math.ceil(boss.maxHp)
+    if (this.bossHp.textContent === label) return
+    write(this.bossHp, label)
+    this.bossFill.style.transform = 'scaleX(' + boss.hp / boss.maxHp + ')'
   }
 
   private refresh() {
+    this.renderBoss()
     this.nextRefresh = performance.now() + 100
     const s = this.sim
     const active = s.status === 'wave_active'
@@ -392,6 +414,6 @@ export class HudController {
     this.listeners.abort()
     this.onPulse = undefined
     sound.dispose()
-    delete window.__RIFT_BASTION__
+    if (import.meta.env.DEV) delete window.__RIFT_BASTION__
   }
 }
