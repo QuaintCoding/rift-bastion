@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rift-bastion-v12'
+const CACHE_NAME = 'rift-bastion-v13'
 const PRECACHE = [
   '/',
   '/index.html',
