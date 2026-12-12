@@ -92,13 +92,15 @@ export const M1_WAVES = ALL_WAVES
 
 export function generateEndlessWave(waveNumber: number): WaveDefinition {
   const depth = Math.max(1, waveNumber - 15)
-  const scale = Number((1.75 * Math.pow(1.14, depth)).toFixed(2))
+  const scale = Number((1.75 * Math.pow(1.095, depth)).toFixed(2))
   if (waveNumber % 5 === 0) {
+    const bossCount = Math.min(3, Math.max(1, Math.floor((waveNumber - 10) / 5)))
+    const bossScale = Number((scale * (bossCount === 1 ? 0.92 : bossCount === 2 ? 0.72 : 0.56)).toFixed(2))
     return { waveNumber, isBossWave: true, titleKo: '무한 보스 웨이브', groups: [
-      group('rift_colossus', Math.max(1, Math.floor((waveNumber - 10) / 5)), 3.5, 0.3, scale),
-      group('elite', 2, 2.5, 1.5, scale),
-      group('juggernaut', 4 + Math.min(6, depth), 1.1, 2, scale),
-      group('runner', 8 + Math.min(8, depth), 0.4, 4, scale),
+      group('rift_colossus', bossCount, 5.5, 0.3, bossScale),
+      group('elite', 2, 2.8, 1.8, scale),
+      group('juggernaut', 4 + Math.min(5, depth), 1.2, 2.2, scale),
+      group('runner', 8 + Math.min(6, depth), 0.45, 4.2, scale),
     ] }
   }
 
@@ -108,6 +110,6 @@ export function generateEndlessWave(waveNumber: number): WaveDefinition {
     group('drone', 6 + Math.min(8, depth), 0.5, 2, scale),
     group('runner', 6 + Math.min(8, depth), 0.45, 5, scale),
   ]
-  if (isEliteWave) groups.push(group('elite', 2, 2.5, 1.5, scale))
+  if (isEliteWave) groups.push(group('elite', 2, 2.8, 1.8, scale))
   return { waveNumber, isEliteWave, groups }
 }

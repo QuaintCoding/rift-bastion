@@ -90,8 +90,13 @@ em { color: var(--cyan); text-shadow: 0 0 28px #11dfff55 }
 footer { margin-top: 18px; flex-wrap: wrap }
 footer img { width: clamp(34px,10vw,54px) }
 @media (min-width:760px) {
-  #title-screen { background: linear-gradient(90deg,#040b17fa,#040b17cb 46%,transparent 85%),url(/assets/bg-title.jpg) center / cover }
-  .brief { margin-left: 6vw; width: min(82vw,680px) }
+  #title-screen { background: linear-gradient(180deg, rgba(4, 11, 23, 0.44), rgba(4, 11, 23, 0.72)), url(/assets/bg-title.jpg) center / cover }
+  .brief {
+    margin: clamp(16px, 3vh, 36px) auto; width: min(90vw, 760px);
+    background: rgba(5, 12, 24, 0.76); backdrop-filter: blur(8px);
+    border: 1px solid rgba(100, 242, 255, 0.18); border-radius: 14px;
+    padding: clamp(18px, 2.5vw, 32px); box-shadow: 0 24px 64px rgba(0, 0, 0, 0.58);
+  }
   .maps { grid-template-columns: repeat(3, minmax(0, 1fr)) }
   h1 { font-size: min(6.6vw,72px) }
 }
@@ -110,16 +115,26 @@ footer img { width: clamp(34px,10vw,54px) }
   footer { justify-content: center; text-align: center; margin-top: 8px }
   footer img { width: min(11vw,44px) }
 }
+@media (min-width:1440px) {
+  .brief { width: min(74vw, 840px); padding: 34px 38px }
+}
+@media (min-width:760px) and (min-height:541px) and (max-height:800px) {
+  h1 { margin: 4px 0; font-size: min(6.6vw, 60px) }
+  .brief h2 { margin: 8px 0 6px }
+  .maps button { padding-block: 8px; gap: 3px }
+  footer { margin-top: 8px }
+  footer img { width: 44px }
+}
 @media (max-height:540px) and (min-width:760px) {
-  .brief { margin: 6px auto }
+  .brief { margin: 6px auto; padding: 12px 16px }
   .brief header { float: right }
   .brief header strong, .brief footer span, .brief h2 { display: none }
-  .brief footer { position: absolute; top: 0; right: 108px; margin: 0 }
+  .brief footer { position: absolute; top: 12px; right: 124px; margin: 0 }
   .brief { position: relative; width: min(94vw,780px) }
   footer img { width: 38px }
   .difficulty-bar, .records { margin: 5px 0 }
   .records { width: 65% }
-  #btn-start-game { position: absolute; bottom: 4px; right: 0; width: 33% }
+  #btn-start-game { position: absolute; bottom: 16px; right: 16px; width: 33% }
   h1 { margin: 0; font-size: 32px }
   .brief p { font-size: 13px }
   .maps { margin-top: 6px }
@@ -255,6 +270,10 @@ kbd { display: none }
   #tactical-dock h2 { font-size: 13px }
   #branch-actions button { padding-block: 1px; line-height: 1.2 }
   .actions { gap: 3px }
+}
+@media (min-width:1600px) {
+  #game-shell { max-width: 1920px; width: 100%; margin-inline: auto }
+  #play-layout { grid-template-columns: minmax(0, 1fr) 360px }
 }
 @media (max-width:359px) {
   .stats div { padding: 3px 1px; font-size: 12px }

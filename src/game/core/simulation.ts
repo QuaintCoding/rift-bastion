@@ -6,7 +6,7 @@ import {
 import { ENEMY_CONFIGS } from '../config/enemyConfig'
 import { DIFFICULTY_CONFIGS, type DifficultyId } from '../config/difficultyConfig'
 import { getTacticalTile, MAP_CONFIGS, type MapId } from '../config/mapConfig'
-import { getSellRefund, getTowerDamageForLevel, getUpgradeCost, TOWER_CONFIGS, type Lv3Branch, type TowerTypeId } from '../config/towerConfig'
+import { getSellRefund, getTowerDamageForLevel, getTowerRangeForLevel, getUpgradeCost, TOWER_CONFIGS, type Lv3Branch, type TowerTypeId } from '../config/towerConfig'
 import { ALL_WAVES, generateEndlessWave, type WaveDefinition, type WaveSpawnGroup } from '../config/waveConfig'
 import { CompiledPath } from './path'
 import { TARGETING_MODES } from './types'
@@ -193,6 +193,8 @@ export class GameSimulation {
     tower.totalInvested += cost
     tower.level = tower.level === 1 ? 2 : MAX_TOWER_LEVEL
     tower.damage = getTowerDamageForLevel(TOWER_CONFIGS[tower.typeId].damage, tower.level)
+    const range = getTowerRangeForLevel(TOWER_CONFIGS[tower.typeId].range, tower.level)
+    tower.range = Number((range * (tower.tileBuff === 'range_boost' ? 1.2 : 1)).toFixed(2))
     if (tower.level === 3) {
       tower.branch = branch
       if (tower.typeId === 'pulse_cannon' && branch === 'A') tower.cooldown *= 0.74
@@ -407,6 +409,10 @@ export class GameSimulation {
     } else if (this.nextSpawn === this.spawnQueue.length && !this.enemies.length && !this.projectiles.length) {
       this.status = !this.endlessMode && this.currentWaveIndex >= this.config.waves.length - 1
         ? 'victory' : 'wave_clear'
+      if (this.endlessMode && this.currentWaveIndex >= this.config.waves.length) {
+        const endlessDepth = this.currentWaveIndex - this.config.waves.length + 1
+        this.gold += 40 + Math.min(80, endlessDepth * 8)
+      }
     }
   }
 
@@ -475,7 +481,10 @@ export class GameSimulation {
         let targetCount = 0
         for (const ally of this.enemies) {
           if (!ally.alive || ally.escaped || ally === enemy || ally.hp >= ally.maxHp || distance(enemy, ally) > 1.8) continue
-          ally.hp = Math.min(ally.maxHp, ally.hp + Math.round(ally.maxHp * 0.06))
+          const heal = ENEMY_CONFIGS[ally.typeId].isBoss
+            ? Math.min(120, Math.round(ally.maxHp * 0.02))
+            : Math.round(ally.maxHp * 0.06)
+          ally.hp = Math.min(ally.maxHp, ally.hp + heal)
           targetCount++
         }
         if (targetCount) this.supportEvents.push({ x: enemy.x, y: enemy.y, targetCount })

@@ -172,7 +172,7 @@ describe('tower specializations', () => {
     sim.sellTower(relay.id)
     sim.sellTower(3)
     expect(pulse.effectiveDamage).toBe(40)
-    expect(pulse.effectiveRange).toBe(2.5)
+    expect(pulse.effectiveRange).toBe(3.13)
     expect(pulse.effectiveCooldown).toBe(pulse.cooldown)
   })
 

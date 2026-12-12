@@ -196,18 +196,22 @@ describe('maps, endless waves and speed', () => {
     const even = generateEndlessWave(16)
     expect(even).toEqual(generateEndlessWave(16))
     expect(even.isEliteWave).toBe(true)
-    expect(even.groups.map(g => g.enemyTypeId)).toEqual(['juggernaut', 'drone', 'runner', 'elite'])
-    expect(even.groups.every(g => g.hpMultiplier === Number((1.75 * 1.14).toFixed(2)))).toBe(true)
+    expect(even.groups.map(g => [g.enemyTypeId, g.count, g.spawnInterval, g.initialDelay])).toEqual([
+      ['juggernaut', 7, 1.3, 0.3], ['drone', 7, 0.5, 2],
+      ['runner', 7, 0.45, 5], ['elite', 2, 2.8, 1.8],
+    ])
+    expect(even.groups.every(g => g.hpMultiplier === Number((1.75 * 1.095).toFixed(2)))).toBe(true)
     const odd = generateEndlessWave(17)
     expect(odd.isEliteWave).toBe(false)
     expect(odd.groups.some(g => g.enemyTypeId === 'elite')).toBe(false)
     const boss = generateEndlessWave(20)
     expect(boss.isBossWave).toBe(true)
     expect(boss.groups.map(g => [g.enemyTypeId, g.count, g.spawnInterval, g.initialDelay])).toEqual([
-      ['rift_colossus', 2, 3.5, 0.3], ['elite', 2, 2.5, 1.5],
-      ['juggernaut', 9, 1.1, 2], ['runner', 13, 0.4, 4],
+      ['rift_colossus', 2, 5.5, 0.3], ['elite', 2, 2.8, 1.8],
+      ['juggernaut', 9, 1.2, 2.2], ['runner', 13, 0.45, 4.2],
     ])
-    expect(boss.groups.every(g => g.hpMultiplier === 3.37)).toBe(true)
+    const scale = Number((1.75 * 1.095 ** 5).toFixed(2))
+    expect(boss.groups.map(g => g.hpMultiplier)).toEqual([Number((scale * 0.72).toFixed(2)), scale, scale, scale])
   })
 
   it('continues from campaign victory through the Wave 20 bosses and resets', () => {
@@ -224,7 +228,7 @@ describe('maps, endless waves and speed', () => {
     expect(sim.status).toBe('wave_clear')
     for (let wave = 16; wave <= 20; wave++) {
       expect(sim.startWave()).toBe(true)
-      sim.step(4)
+      sim.step(wave === 20 ? 6.5 : 4)
       expect(sim.currentWaveIndex).toBe(wave - 1)
       expect(sim.enemies.length).toBeGreaterThan(0)
       if (wave === 20) {

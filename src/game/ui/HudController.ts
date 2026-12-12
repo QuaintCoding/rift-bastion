@@ -3,7 +3,8 @@ import { MAP_CONFIGS, MAP_IDS, type MapId } from '../config/mapConfig'
 import { DIFFICULTY_CONFIGS, DIFFICULTY_IDS, type DifficultyId } from '../config/difficultyConfig'
 import { ENEMY_CONFIGS } from '../config/enemyConfig'
 import {
-  TOWER_BRANCHES, TOWER_CONFIGS, TOWER_IDS, getSellRefund, getUpgradeCost, type Lv3Branch, type TowerTypeId,
+  TOWER_BRANCHES, TOWER_CONFIGS, TOWER_IDS, getSellRefund, getTowerDamageForLevel,
+  getTowerRangeForLevel, getUpgradeCost, type Lv3Branch, type TowerTypeId,
 } from '../config/towerConfig'
 import { ALL_WAVES } from '../config/waveConfig'
 import { GameSimulation } from '../core/simulation'
@@ -470,7 +471,17 @@ export class HudController {
     write(el('tile-buff'), tower.tileBuff === 'range_boost' ? '고지대 사거리 +20%' :
       tower.tileBuff === 'speed_boost' ? '과충전 공속 +20%' : '')
     el('jam-alert').hidden = tower.jammedRemainingSec <= 0
-    write(el('details'), `공격력 ${+tower.effectiveDamage.toFixed(2)} · 사거리 ${+tower.effectiveRange.toFixed(3)}\n누적 피해 ${Math.round(tower.totalDamageDealt)} · 처치 ${tower.killCount}`)
+    let next = ''
+    let rangeNextStr = ''
+    if (cost !== null) {
+      const damageRatio = tower.damage > 0 ? tower.effectiveDamage / tower.damage : 1
+      const nextDamage = getTowerDamageForLevel(config.damage, tower.level + 1) * damageRatio
+      next = ' → ' + (+nextDamage.toFixed(2))
+      const nextTileRange = Number((getTowerRangeForLevel(config.range, tower.level + 1) * (tower.tileBuff === 'range_boost' ? 1.2 : 1)).toFixed(2))
+      const nextRange = Number((nextTileRange * (tower.effectiveRange > tower.range + 0.005 ? 1.1 : 1)).toFixed(2))
+      rangeNextStr = nextRange > tower.effectiveRange ? ' → ' + (+nextRange.toFixed(2)) : ''
+    }
+    write(el('details'), `공격력 ${+tower.effectiveDamage.toFixed(2)}${next} · 사거리 ${+tower.effectiveRange.toFixed(2)}${rangeNextStr}\n누적 피해 ${Math.round(tower.totalDamageDealt)} · 처치 ${tower.killCount}`)
     write(btn('targeting'), '표적: ' + modes[tower.targetingMode])
     write(btn('upgrade'), cost ? `강화 ${cost}G` : '최대 레벨')
     btn('upgrade').disabled = !cost || tower.level === 2

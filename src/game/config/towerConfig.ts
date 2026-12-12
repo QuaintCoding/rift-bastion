@@ -110,6 +110,11 @@ export function getTowerDamageForLevel(baseDamage: number, level: number): numbe
   return Math.round(baseDamage * (level === 2 ? 1.5 : 2.2))
 }
 
+export function getTowerRangeForLevel(baseRange: number, level: number): number {
+  if (level <= 1) return baseRange
+  return Number((baseRange * (level === 2 ? 1.12 : 1.25)).toFixed(2))
+}
+
 export function getSellRefund(totalInvested: number): number {
   return Math.floor(totalInvested * SELL_REFUND_RATE)
 }
