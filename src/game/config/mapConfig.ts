@@ -13,6 +13,9 @@ export interface MapDefinition {
   gimmickDescKo: string
   tacticalTiles: TacticalTile[]
   unlockRewardTower?: TowerTypeId
+  enemyHpMultiplier: number
+  enemySpeedMultiplier: number
+  tierLabelKo: string
   id: MapId
   nameKo: string
   subtitleKo: string
@@ -28,6 +31,7 @@ export const MAP_CONFIGS: Record<MapId, MapDefinition> = {
     cols: GRID_COLS, rows: GRID_ROWS,
     gimmickId: 'high_ground', gimmickNameKo: '고지대 화망', gimmickDescKo: '고지대 타일 사거리 +20%',
     unlockRewardTower: 'arc_tesla',
+    enemyHpMultiplier: 1.0, enemySpeedMultiplier: 1.0, tierLabelKo: '표준 난이도',
     tacticalTiles: [
       { col: 3, row: 4, type: 'range_boost' }, { col: 6, row: 5, type: 'range_boost' },
       { col: 11, row: 5, type: 'range_boost' }, { col: 7, row: 2, type: 'range_boost' },
@@ -42,6 +46,7 @@ export const MAP_CONFIGS: Record<MapId, MapDefinition> = {
     cols: GRID_COLS, rows: GRID_ROWS,
     gimmickId: 'overcharge_grid', gimmickNameKo: '과충전 회랑', gimmickDescKo: '과충전 타일 공속 +20%',
     unlockRewardTower: 'orbital_beacon',
+    enemyHpMultiplier: 1.15, enemySpeedMultiplier: 1.04, tierLabelKo: '중급 · 강화 장갑',
     tacticalTiles: [
       { col: 4, row: 5, type: 'speed_boost' }, { col: 7, row: 4, type: 'speed_boost' },
       { col: 8, row: 3, type: 'speed_boost' }, { col: 11, row: 5, type: 'speed_boost' },
@@ -57,6 +62,7 @@ export const MAP_CONFIGS: Record<MapId, MapDefinition> = {
     cols: GRID_COLS, rows: GRID_ROWS,
     gimmickId: 'rift_surge', gimmickNameKo: '균열 폭주',
     gimmickDescKo: '20초마다 적 +25% 가속 · 처치 +2G · 복합 버프 타일',
+    enemyHpMultiplier: 1.38, enemySpeedMultiplier: 1.09, tierLabelKo: '상급 · 최전선',
     tacticalTiles: [
       { col: 5, row: 4, type: 'range_boost' }, { col: 9, row: 3, type: 'range_boost' },
       { col: 9, row: 5, type: 'speed_boost' }, { col: 5, row: 6, type: 'speed_boost' },

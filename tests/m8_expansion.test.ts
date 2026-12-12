@@ -33,8 +33,8 @@ function build(sim: GameSimulation, type: TowerTypeId, branch?: Lv3Branch, col =
 describe('difficulty and phases', () => {
   it.each([
     ['normal', 300, 20, 1, 1, 1, 20],
-    ['hard', 260, 16, 1.22, 1.08, 1.5, 27],
-    ['extreme', 240, 12, 1.42, 1.15, 2, 35],
+    ['hard', 280, 16, 1.24, 1.07, 1.5, 27],
+    ['extreme', 290, 12, 1.44, 1.1, 1.8, 35],
   ] as const)('%s scales combat and respects overrides', (difficultyId, gold, coreHp, hp, speed, shield, score) => {
     const sim = new GameSimulation({ difficultyId, waves: [wave('juggernaut')] })
     expect(sim.getSnapshot()).toMatchObject({ difficultyId, gold, coreHp, maxCoreHp: coreHp })
@@ -90,7 +90,7 @@ describe('difficulty and phases', () => {
     expect(sim.enemies.slice(1)).toHaveLength(4)
     for (const drone of sim.enemies.slice(1)) {
       expect(drone.typeId).toBe('drone')
-      expect(drone.maxHp).toBeCloseTo(55 * 1.4 * 1.42)
+      expect(drone.maxHp).toBeCloseTo(55 * 1.4 * 1.44)
       expect(Math.abs(drone.pathProgress - boss.pathProgress)).toBeLessThan(1)
     }
     expect(sim.consumeBossPhaseEvents()).toMatchObject([{ mode: 'summon_and_jam', summonedCount: 4, jammedTowerIds: [3, 4] }])
@@ -114,19 +114,20 @@ describe('map mechanics', () => {
       else {
         expect(result.tower?.tileBuff).toBe(type)
         expect(result.tower?.range).toBeCloseTo(type === 'range_boost' ? 3 : 2.5)
-        expect(result.tower?.cooldown).toBeCloseTo(type === 'speed_boost' ? 0.65 * 0.833 : 0.65)
+        expect(result.tower?.cooldown).toBeCloseTo(type === 'speed_boost' ? 0.7 * 0.833 : 0.7)
       }
     }
   })
 
   it('counts only the portion of a large movement step inside the surge', () => {
     const sim = new GameSimulation({ mapId: 'crimson_nexus', waves: [wave('drone')] })
+    const mapSpeed = MAP_CONFIGS.crimson_nexus.enemySpeedMultiplier
     sim.startWave()
     sim.step(20)
     const enemy = sim.enemies[0]
-    expect(enemy.pathProgress).toBeCloseTo(22)
+    expect(enemy.pathProgress).toBeCloseTo(1.1 * mapSpeed * 20)
     sim.step(7)
-    expect(enemy.pathProgress).toBeCloseTo(1.1 * (20 + 6 * 1.25 + 1))
+    expect(enemy.pathProgress).toBeCloseTo(1.1 * mapSpeed * (20 + 6 * 1.25 + 1))
   })
 
   it('accelerates movement and pays an extra 2G only during recurring surges', () => {
@@ -142,7 +143,7 @@ describe('map mechanics', () => {
     expect(second.pathProgress).toBeCloseTo(1.25)
     first.hp = 1
     sim.useSkill('emp_overload')
-    expect(sim.gold).toBe(300 - 60 + 14)
+    expect(sim.gold).toBe(300 - 55 + 14)
     expect(sim.consumeKillEvents()[0].rewardGold).toBe(14)
     sim.step(5)
     expect(sim.riftSurgeActive).toBe(false)
@@ -159,49 +160,52 @@ describe('tower specializations', () => {
   it('overclocks Pulse A and combines distinct non-stacking Pulse B and Beacon B auras', () => {
     const sim = battle()
     const pulse = build(sim, 'pulse_cannon', 'A')
-    expect(pulse.cooldown).toBeCloseTo(0.65 * 0.74)
+    expect(pulse.cooldown).toBeCloseTo(0.7 * 0.8)
     const relay = build(sim, 'pulse_cannon', 'B', 1)
     build(sim, 'pulse_cannon', 'B', 2)
     const beacon = build(sim, 'orbital_beacon', 'B', 0, 0)
     sim.step(0)
     expect(pulse.effectiveCooldown).toBeCloseTo(pulse.cooldown / 1.18)
     expect(pulse.effectiveRange).toBeCloseTo(pulse.range * 1.1)
-    expect(sim.projectiles[0].damage).toBeCloseTo(40 * 1.15)
+    expect(sim.projectiles[0].damage).toBeCloseTo(35 * 1.15)
     expect(pulse.cooldownRemaining).toBe(pulse.effectiveCooldown)
     sim.sellTower(beacon.id)
     sim.sellTower(relay.id)
     sim.sellTower(3)
-    expect(pulse.effectiveDamage).toBe(40)
+    expect(pulse.effectiveDamage).toBe(35)
     expect(pulse.effectiveRange).toBe(3.13)
     expect(pulse.effectiveCooldown).toBe(pulse.cooldown)
   })
 
-  it('pierces two aligned secondary targets at 65% with Railgun A', () => {
+  it('pierces two aligned secondary targets at 70% with Railgun A', () => {
     const sim = battle('drone', 5)
     sim.enemies.forEach((e, i) => { e.pathProgress = i === 4 ? 1 : i * 0.1 })
     build(sim, 'railgun', 'A')
     sim.setTowerTargeting(1, 'closest')
     sim.step(0.1)
     expect(sim.consumeHitEvents()[0].piercePoints).toHaveLength(2)
-    expect(sim.enemies.map(e => e.hp)).toEqual([396, 550 - 154 * 0.65, 550 - 154 * 0.65, 550, 550])
+    expect(sim.enemies.map(e => e.hp)).toEqual([396, 550 - 154 * 0.7, 550 - 154 * 0.7, 550, 550])
   })
 
   it.each(['elite', 'rift_colossus'] as const)('applies Railgun B bonus to %s', type => {
     const sim = battle(type)
     build(sim, 'railgun', 'B')
     sim.step(0.1)
-    expect(sim.enemies[0].hp).toBe(sim.enemies[0].maxHp - 154 * 1.5)
-    expect(sim.consumeHitEvents()[0]).toMatchObject({ isCritOrBonus: true, damage: 231 })
+    const bonusDamage = 154 * 1.55
+    const absorbed = Math.min(sim.enemies[0].maxShield, bonusDamage * 1.5)
+    const expectedHp = sim.enemies[0].maxHp - (bonusDamage - absorbed / 1.5)
+    expect(sim.enemies[0].hp).toBeCloseTo(expectedHp)
+    expect(sim.consumeHitEvents()[0]).toMatchObject({ isCritOrBonus: true })
   })
 
   it.each([
-    ['railgun', undefined, 70 * 1.5], ['railgun', 'B', 154 * 2.25],
-    ['arc_tesla', undefined, 24 * 1.6], ['arc_tesla', 'A', 53 * 2.2],
+    ['railgun', undefined, 70 * 1.5], ['railgun', 'B', 154 * 1.55 * 1.5],
+    ['arc_tesla', undefined, 22 * 1.7], ['arc_tesla', 'A', 48 * 2.2],
   ] as const)('scales %s %s shield damage', (type, branch, amount) => {
     const sim = battle('juggernaut')
     build(sim, type, branch)
     sim.step(0.1)
-    expect(sim.enemies[0].shield).toBeCloseTo(360 - amount)
+    expect(sim.enemies[0].shield).toBeCloseTo(Math.max(0, 360 - amount))
     expect(sim.enemies[0].hp).toBe(1800)
   })
 
@@ -213,7 +217,8 @@ describe('tower specializations', () => {
     expect(sim.consumeHitEvents()[0]).toMatchObject({ shieldBroken: true, damage: 82 })
     const emp = battle('juggernaut')
     emp.useSkill('emp_overload')
-    expect(emp.enemies[0].shield).toBe(360 - 25 * 2.5)
+    const empDmg = Math.round(emp.enemies[0].maxHp * 0.08)
+    expect(emp.enemies[0].shield).toBe(Math.max(0, 360 - empDmg * 3))
   })
 
   it('slows an entire one-cell field with Cryo A', () => {
@@ -236,8 +241,9 @@ describe('tower specializations', () => {
     expect(enemy.vulnerableRemainingSec).toBe(duration)
     expect(enemy.vulnerableMultiplier).toBe(multiplier)
     const hp = enemy.hp
+    const empDmg = Math.round(enemy.maxHp * 0.08)
     sim.useSkill('emp_overload')
-    expect(enemy.hp).toBeCloseTo(hp - 25 * multiplier)
+    expect(enemy.hp).toBeCloseTo(hp - empDmg * multiplier)
     sim.sellTower(tower.id)
     sim.step(duration)
     expect(enemy.vulnerableMultiplier).toBe(1)
@@ -257,25 +263,25 @@ describe('tower specializations', () => {
     expect(sim.enemies[0].vulnerableMultiplier).toBe(1)
   })
 
-  it('credits three seconds of Mortar A burn even after the target moves out of range', () => {
+  it('credits 3.5 seconds of Mortar A burn even after the target moves out of range', () => {
     const sim = battle()
     const tower = build(sim, 'plasma_mortar', 'A')
     sim.step(0.2)
     const enemy = sim.enemies[0]
-    expect(enemy).toMatchObject({ burnRemainingSec: 3, burnDps: 22, burnSourceTowerId: tower.id })
+    expect(enemy).toMatchObject({ burnRemainingSec: 3.5, burnDps: 38, burnSourceTowerId: tower.id })
     enemy.pathProgress = 12
     sim.step(4)
-    expect(tower.totalDamageDealt).toBe(tower.damage + 66)
+    expect(tower.totalDamageDealt).toBe(tower.damage + 38 * 3.5)
     expect(enemy.burnRemainingSec).toBe(0)
   })
 
   it('expands and slows Mortar B splash', () => {
     const sim = battle('drone', 2)
-    sim.enemies[0].pathProgress = 1.35
+    sim.enemies[0].pathProgress = 1.45
     build(sim, 'plasma_mortar', 'B')
     sim.step(0.25)
     expect(sim.enemies.map(e => e.slowMultiplier)).toEqual([0.6, 0.6])
-    expect(sim.consumeHitEvents()[0].splashRadius).toBe(1.35)
+    expect(sim.consumeHitEvents()[0].splashRadius).toBe(1.45)
   })
 
   it.each([[undefined, 2], ['A', 4], ['B', 2]] as const)('chains Tesla %s to distinct targets', (branch, hops) => {
@@ -289,16 +295,16 @@ describe('tower specializations', () => {
     })
   })
 
-  it('caps Beacon A at double damage and resets on a target change', () => {
+  it('caps Beacon A at 2.25x damage and resets on a target change', () => {
     const sim = battle('drone', 2, 50)
     const tower = build(sim, 'orbital_beacon', 'A')
-    for (const factor of [1, 1.25, 1.5, 1.75, 2, 2]) {
-      sim.step(1.45)
+    for (const factor of [1, 1.25, 1.5, 1.75, 2, 2.25, 2.25]) {
+      sim.step(1.4)
       const vulnerability = factor === 1 ? 1 : 1.15
       expect(sim.consumeHitEvents()[0].damage).toBeCloseTo(tower.damage * factor * vulnerability)
     }
     sim.enemies[1].pathProgress = 1
-    sim.step(1.45)
+    sim.step(1.4)
     expect(sim.consumeHitEvents()[0].damage).toBe(tower.damage)
   })
 })
@@ -404,7 +410,7 @@ describe('wave support and progression', () => {
     expect(sim.getSnapshot()).toMatchObject({ earlyCallAvailable: true, earlyCallBonusGold: 35 })
     const before = sim.gold
     expect(sim.earlyCallWave()).toEqual({ ok: true, waveNumber: 2, bonusGold: 35, cooldownReductionSec: 6 })
-    expect(sim.getSnapshot()).toMatchObject({ gold: before + 35, empCooldownRemaining: 16, repairCooldownRemaining: 24 })
+    expect(sim.getSnapshot()).toMatchObject({ gold: before + 35, empCooldownRemaining: 14, repairCooldownRemaining: 22 })
     expect(sim.canEarlyCallWave()).toBe(false)
     sim.step(1)
     expect(sim.enemies.map(e => e.typeId)).toEqual(['drone', 'runner'])

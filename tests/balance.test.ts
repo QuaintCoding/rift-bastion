@@ -66,9 +66,9 @@ describe('campaign balance', () => {
     }
   })
 
-  it('keeps the M7 final wave health multipliers', () => {
+  it('keeps the final wave health multipliers', () => {
     expect(ALL_WAVES[14].groups.map(g => [g.enemyTypeId, g.hpMultiplier])).toEqual([
-      ['rift_colossus', 1.85], ['juggernaut', 2.6], ['runner', 3.2],
+      ['rift_colossus', 2.75], ['juggernaut', 3], ['runner', 3.5],
     ])
   })
 
@@ -80,8 +80,8 @@ describe('campaign balance', () => {
       expect(fast).toEqual(result)
       expect(Math.abs(seconds / 2 - fastSeconds)).toBeLessThan(ALL_WAVES.length * FIXED_STEP_SEC)
       expect(result).toMatchObject({ status: 'victory', wave: 15, hp: INITIAL_CORE_HP })
-      expect(result.earned).toBeGreaterThanOrEqual(2000)
-      expect(result.earned).toBeLessThanOrEqual(3000)
+      expect(result.earned).toBeGreaterThanOrEqual(2500)
+      expect(result.earned).toBeLessThanOrEqual(3600)
       expect(result.levels).toHaveLength(plan.length)
       expect(result.levels.every(level => level >= 2)).toBe(true)
     })

@@ -125,7 +125,7 @@ describe('GameSimulation', () => {
       expect([sim.towers[0].id, sim.enemies[0].id, sim.projectiles[0].id]).toEqual([1, 1, 1])
     }
     begin()
-    advance(sim, 39)
+    advance(sim, 43)
     expect(sim.kills).toBe(1)
     expect(sim.projectiles).toHaveLength(1)
     sim.coreHp--
@@ -143,14 +143,14 @@ describe('tower economy', () => {
   it('quotes without charging and computes both upgrades from base values', () => {
     const sim = new GameSimulation()
     const tower = sim.placeTower(1, 1).tower!
-    expect(tower).toMatchObject({ level: 1, damage: 18, totalInvested: 100 })
+    expect(tower).toMatchObject({ level: 1, damage: 16, totalInvested: 100 })
     expect(sim.canUpgradeTower(tower.id)).toMatchObject({ ok: true, cost: 75 })
     expect(sim.gold).toBe(200)
     expect(sim.upgradeTower(tower.id)).toMatchObject({
-      ok: true, cost: 75, tower: { level: 2, damage: 27, totalInvested: 175 },
+      ok: true, cost: 75, tower: { level: 2, damage: 24, totalInvested: 175 },
     })
     expect(sim.upgradeTower(tower.id)).toMatchObject({
-      ok: true, cost: 120, tower: { level: 3, damage: 40, totalInvested: 295 },
+      ok: true, cost: 120, tower: { level: 3, damage: 35, totalInvested: 295 },
     })
     expect(sim.upgradeTower(tower.id)).toEqual({ ok: false, reason: 'max_level' })
     expect(sim.gold).toBe(5)
@@ -205,7 +205,7 @@ describe('special attacks', () => {
     expect(sim.projectiles[0].damage).toBe(105)
   })
 
-  it('refreshes Cryo without stacking and restores speed after exactly 90 ticks', () => {
+  it('refreshes Cryo without stacking and restores speed after slow duration', () => {
     const sim = new GameSimulation({ waves: [wave()] })
     sim.placeTower(1, 1, 'cryo_emitter')
     sim.startWave()
@@ -213,34 +213,37 @@ describe('special attacks', () => {
     const enemy = sim.enemies[0]
     for (const hp of [47, 39]) {
       for (let tick = 0; tick < 65 && enemy.hp > hp; tick++) advance(sim, 1)
-      expect(enemy).toMatchObject({ hp, slowRemainingSec: 1.5, slowMultiplier: 0.7 })
+      expect(enemy).toMatchObject({ hp, slowRemainingSec: 1.7, slowMultiplier: 0.68 })
       expect(sim.consumeHitEvents()).toMatchObject([{ slowed: true, towerTypeId: 'cryo_emitter' }])
     }
     sim.sellTower(1)
     const start = enemy.pathProgress
-    advance(sim, 89)
+    advance(sim, 101)
     expect(enemy.slowRemainingSec).toBeCloseTo(FIXED_STEP_SEC)
     advance(sim, 1)
-    expect(enemy.pathProgress - start).toBeCloseTo(1.1 * 0.7 * 1.5)
+    expect(enemy.pathProgress - start).toBeCloseTo(1.1 * 0.68 * 1.7)
     expect(enemy).toMatchObject({ slowRemainingSec: 0, slowMultiplier: 1 })
     const end = enemy.pathProgress
     advance(sim, 1)
     expect(enemy.pathProgress - end).toBeCloseTo(1.1 * FIXED_STEP_SEC)
   })
 
-  it('damages each target once up to and including the 0.8-cell boundary', () => {
+  it('damages each target once up to and including the 1.0-cell boundary', () => {
     const sim = new GameSimulation({ waves: [wave(4)] })
     sim.startWave()
     advance(sim, 1)
     sim.enemies.forEach((enemy, i) => {
       enemy.speed = 0
-      enemy.pathProgress = [1, 0.6, 0.2, 0.199][i]
+      enemy.pathProgress = [1, 0.5, 0, -0.001][i]
     })
-    sim.placeTower(1, 1, 'plasma_mortar')
+    sim.enemies[3].pathProgress = 2.001
+    sim.setTowerTargeting(sim.placeTower(1, 1, 'plasma_mortar').tower!.id, 'weakest')
+    sim.enemies.forEach((e, i) => { if (i > 0) e.hp = 54 })
+    sim.enemies[0].hp = 50
     advance(sim, 20)
-    expect(sim.enemies.map(e => e.hp)).toEqual([19, 19, 19, 55])
+    expect(sim.enemies.map(e => e.hp)).toEqual([12, 16, 16, 54])
     expect(sim.consumeHitEvents()).toMatchObject([{
-      towerTypeId: 'plasma_mortar', splashRadius: 0.8, x: 1.5, y: 2.5,
+      towerTypeId: 'plasma_mortar', splashRadius: 1, x: 1.5, y: 2.5,
       sourceX: 1.5, sourceY: 1.5, slowed: false,
     }])
   })
@@ -255,12 +258,12 @@ describe('special attacks', () => {
     const [shot] = sim.projectiles
     expect(shot.lastTargetX).toBeGreaterThan(0.5 + 1.1 * FIXED_STEP_SEC)
     advance(sim, 20)
-    expect(sim.enemies[0].hp).toBe(19)
+    expect(sim.enemies[0].hp).toBe(17)
     expect(sim.consumeHitEvents()).toMatchObject([
       { towerTypeId: 'railgun' },
-      { x: shot.lastTargetX, y: shot.lastTargetY, splashRadius: 0.8 },
+      { x: shot.lastTargetX, y: shot.lastTargetY, splashRadius: 1 },
     ])
-    expect(sim.gold).toBe(12)
+    expect(sim.gold).toBe(27)
     expect(sim.kills).toBe(1)
   })
 

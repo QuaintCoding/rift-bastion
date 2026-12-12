@@ -100,9 +100,9 @@ export class HudController {
       const card = mapCard(id)
       const points = MAP_CONFIGS[id].waypoints.map(p => [p.col,p.row].join(',')).join(' ')
       card.querySelector('polyline')!.setAttribute('points', points)
-      const { gimmickNameKo, gimmickDescKo, unlockRewardTower } = MAP_CONFIGS[id]
+      const { gimmickNameKo, gimmickDescKo, unlockRewardTower, tierLabelKo } = MAP_CONFIGS[id]
       const gimmick = document.createElement('strong')
-      gimmick.textContent = gimmickNameKo
+      gimmick.textContent = `${gimmickNameKo} · ${tierLabelKo}`
       gimmick.title = gimmickDescKo
       const reward = document.createElement('span')
       reward.textContent = unlockRewardTower ? '클리어 해금: ' + TOWER_CONFIGS[unlockRewardTower].nameKo : '폭주 중 처치 +2G'
@@ -403,6 +403,8 @@ export class HudController {
   private readonly bossBar = el('boss-bar')
   private readonly bossHp = el('boss-hp')
   private readonly bossFill = el('boss-fill')
+  private readonly bossShieldTrack = el('boss-shield-track')
+  private readonly bossShieldFill = el('boss-shield-fill')
 
   private renderBoss() {
     const s = this.sim
@@ -414,10 +416,15 @@ export class HudController {
       return
     }
     if (bar.hidden) bar.hidden = false
-    const label = Math.ceil(boss.hp) + ' / ' + Math.ceil(boss.maxHp)
+    const shieldStr = boss.shield > 0 ? ` (+실드 ${Math.ceil(boss.shield)})` : ''
+    const label = Math.ceil(boss.hp) + ' / ' + Math.ceil(boss.maxHp) + shieldStr
     if (this.bossHp.textContent === label) return
     write(this.bossHp, label)
     this.bossFill.style.transform = 'scaleX(' + boss.hp / boss.maxHp + ')'
+    this.bossShieldTrack.hidden = boss.shield <= 0 || boss.maxShield <= 0
+    if (!this.bossShieldTrack.hidden) {
+      this.bossShieldFill.style.transform = 'scaleX(' + Math.min(1, boss.shield / boss.maxShield) + ')'
+    }
   }
 
   private refresh() {

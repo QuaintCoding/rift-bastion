@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import './styles/main.css'
 import Phaser from 'phaser'
-import { GameScene, GAME_WIDTH, GAME_HEIGHT } from './game/scenes/GameScene'
+import { GameScene, GAME_WIDTH, GAME_HEIGHT, RENDER_SCALE } from './game/scenes/GameScene'
 import { HudController } from './game/ui/HudController'
 
 declare global {
@@ -16,10 +16,11 @@ if (import.meta.env.DEV) window.__RIFT_BASTION__ = hud.api
 new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'phaser-root',
-  width: GAME_WIDTH,
-  height: GAME_HEIGHT,
+  width: GAME_WIDTH * RENDER_SCALE,
+  height: GAME_HEIGHT * RENDER_SCALE,
   transparent: false,
   backgroundColor: '#070b14',
+  render: { antialias: true, pixelArt: false, roundPixels: false },
   fps: { smoothStep: false },
   audio: { noAudio: true },
   input: { keyboard: false },

@@ -2,76 +2,64 @@
 
 ## Starting values
 
-The default 16 × 10 map has a 27-cell route. Each run starts with 300 gold and 20 core HP. Distance is in cells, speed in cells per game second and cooldown in game seconds.
+| Difficulty | Initial Gold | Core HP | Enemy HP | Enemy Speed | Shield Rate | Boss Phase 2 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Normal | 300 | 20 | 1.00× | 1.00× | 1.00× | None |
+| Hard | 280 | 16 | 1.24× | 1.07× | 1.50× | Shield Surge (+30% shield, 3.5s haste) |
+| Extreme | 290 | 12 | 1.44× | 1.10× | 1.80× | Summon 4 Drones + Jam 2 nearest towers |
 
-| Tower | Cost | Damage L1 / L2 / L3 | Range | Cooldown | Shot speed |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Pulse Cannon | 100 | 18 / 27 / 40 | 2.5 | 0.65 | 11 |
-| Railgun | 160 | 70 / 105 / 154 | 3.5 | 1.8 | 18 |
-| Cryo Emitter | 120 | 8 / 12 / 18 | 2.3 | 0.8 | 10 |
-| Plasma Mortar | 180 | 36 / 54 / 79 | 3 | 1.6 | 8.5 |
+| Map | Route Length | Enemy HP | Enemy Speed | Tactical Tiles |
+| --- | ---: | ---: | ---: | --- |
+| 알파 섹터 (`alpha_sector`) | 27 | 1.00× | 1.00× | 4× `range_boost` (+20% range) |
+| 옵시디언 회랑 (`obsidian_spiral`) | 33 | 1.15× | 1.04× | 4× `speed_boost` (+20% speed), 2× `blocked` |
+| 크림슨 넥서스 (`crimson_nexus`) | 34 | 1.38× | 1.09× | 2× `range_boost`, 2× `speed_boost`, 2× `blocked` + Rift Surge |
 
-Upgrades cost 75% and 120% of base cost. Damage scales to 150% and 220% of base damage. Both use nearest-integer rounding. Sales return 60% of purchase and upgrade spending rounded down. Cryo refreshes 1.5 seconds of 70% movement speed. Mortars hit each enemy within 0.8 cells once and retain the last tracked impact point if the target dies.
+## Towers & Skills (M10 Rebalance)
 
-| Enemy | Base HP | Speed | Gold | Core damage | Score |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Drone | 55 | 1.1 | 12 | 1 | 20 |
-| Runner | 32 | 1.8 | 10 | 1 | 25 |
-| Juggernaut | 180 | 0.65 | 25 | 1 | 50 |
-| Elite | 300 | 0.85 | 45 | 1 | 120 |
-| Rift Colossus | 2200 | 0.45 | 150 | 5 | 500 |
+| Tower | Cost | Damage L1 / L2 / L3 | Range L1 / L2 / L3 | Cooldown | Special |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Pulse Cannon | 100 | 16 / 24 / 35 | 2.5 / 2.8 / 3.13 | 0.70 | Lv3 A: Cooldown ×0.80 / B: +18% AS aura (2.2) |
+| Railgun | 160 | 70 / 105 / 154 | 3.5 / 3.92 / 4.38 | 1.80 | 1.5× shield; Lv3 A: 70% pierce (2) / B: +55% boss/elite/shield |
+| Cryo Emitter | 120 | 8 / 12 / 18 | 2.3 / 2.58 / 2.88 | 0.80 | 0.68× slow (1.7s); Lv3 A: 1.0 AoE 0.55× / B: +25% vuln (3s) |
+| Plasma Mortar | 165 | 38 / 57 / 84 | 3.0 / 3.36 / 3.75 | 1.55 | 1.0 splash; Lv3 A: 38 DPS burn (3.5s) / B: 1.45 splash + 0.6× slow |
+| Arc Tesla | 155 | 22 / 33 / 48 | 2.6 / 2.91 / 3.25 | 0.95 | 2-hop chain (0.78^i), 1.7× shield; Lv3 A: 4-hop + 2.2× shield / B: slow+vuln |
+| Orbital Beacon | 195 | 58 / 87 / 128 | 4.2 / 4.70 / 5.25 | 1.40 | +15% vuln (2.5s); Lv3 A: +25%/hit up to 2.25× / B: +15% dmg +10% rng aura (2.6) |
 
-## Spawn schedule
+- Upgrades cost 75% (Lv.2) and 120% (Lv.3) of base cost. Sales refund 60% of total invested gold.
+- **EMP 과부하**: 55G, 20s cooldown. Deals `max(35, 8% maxHp)` (4% vs Bosses) with `3.0×` shield damage and applies `0.55×` slow for `3.0s`.
+- **코어 수리**: 80G, 28s cooldown. Restores `+3` Core HP up to `maxCoreHp`.
+- **Endless Mode (16+)**: Scale `2.2 × 1.135^depth`; wave-clear bonus `30 + min(60, depth × 6)` gold; multi-boss waves every 5 waves (up to 3 bosses, staggered 5.5s).
 
-Each group lists enemy count and type followed by **first spawn / interval / HP multiplier**. Times are seconds from wave start and seconds between spawns. A dash means a single spawn. Gold assumes every enemy dies.
+| Enemy | Base HP | Speed | Gold | Core Damage | Score | Shield |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Drone | 55 | 1.10 | 12 | 1 | 20 | — |
+| Runner | 32 | 1.80 | 10 | 1 | 25 | — |
+| Juggernaut | 180 | 0.65 | 25 | 1 | 50 | `20% maxHp × diff.shieldMultiplier` |
+| Elite | 300 | 0.85 | 45 | 1 | 120 | `25% maxHp × diff.shieldMultiplier` + 2s AoE heal |
+| Rift Colossus | 2200 | 0.45 | 150 | 5 | 500 | Phase 2 shield on Hard/Extreme |
+
+## Spawn schedule (Campaign W1–W15)
 
 | Wave | Groups | Gold |
 | ---: | --- | ---: |
-| 1 | 10 Drone (0.3 / 1.1 / 1×) | 120 |
-| 2 | 11 Drone (0.3 / 0.95 / 1.1×) | 132 |
-| 3 | 12 Runner (0.3 / 0.85 / 1.1×) | 120 |
-| 4 | 4 Juggernaut (0.3 / 2.3 / 1×)<br>4 Drone (1 / 1.3 / 1.2×) | 148 |
-| 5 | 1 Elite (2 / – / 1×)<br>6 Drone (0.3 / 1 / 1.3×)<br>4 Runner (4 / 0.65 / 1.25×) | 157 |
-| 6 | 7 Drone (0.3 / 0.6 / 1.5×)<br>7 Runner (3 / 0.65 / 1.5×) | 154 |
-| 7 | 4 Juggernaut (0.3 / 2 / 1.3×)<br>7 Runner (2 / 0.75 / 1.6×) | 170 |
-| 8 | 8 Drone (1 / 0.5 / 2×)<br>4 Juggernaut (0.3 / 1.9 / 1.7×) | 196 |
-| 9 | 3 Juggernaut (0.3 / 2 / 1.9×)<br>5 Drone (2 / 0.7 / 2.25×)<br>6 Runner (4 / 0.6 / 2.25×) | 195 |
-| 10 | 2 Elite (0.3 / 4 / 1.8×)<br>6 Drone (1 / 0.6 / 2.25×)<br>5 Runner (4 / 0.55 / 2.25×) | 212 |
-| 11 | 5 Juggernaut (0.3 / 1.6 / 2.15×)<br>8 Runner (3 / 0.55 / 2.7×) | 205 |
-| 12 | 9 Drone (1 / 0.45 / 2.9×)<br>5 Juggernaut (0.3 / 1.5 / 2.35×) | 233 |
-| 13 | 5 Juggernaut (0.3 / 1.4 / 2.65×)<br>5 Drone (2 / 0.55 / 3.1×)<br>6 Runner (4 / 0.5 / 3.1×) | 245 |
-| 14 | 6 Juggernaut (0.3 / 1.3 / 2.8×)<br>6 Drone (2 / 0.5 / 3.2×)<br>6 Runner (5 / 0.45 / 3.2×) | 282 |
-| 15 | 1 Rift Colossus (0.3 / – / 1.85×)<br>4 Juggernaut (2 / 1.8 / 2.6×)<br>8 Runner (6 / 0.5 / 3.2×) | 330 |
-
-Wave 1 keeps the prototype timing and pays 120 gold, enough for Cryo or a Pulse upgrade. Waves 2–4 tighten spacing and introduce fast runners and high-HP juggernauts. Waves 5 and 10 pair elites with delayed runners that can overtake the lead group. Waves 6–9 and 11–14 increase HP without increasing kill rewards. Wave 12 spaces drones about 0.50 cells apart on straight paths, bringing adjacent drones within mortar range. M7 raises group HP by about 10–13% on waves 8–13 and 7–8% on wave 14. Wave 15 raises the Colossus from 1.6× (3,520 HP) to 1.85× (4,070 HP), Juggernauts from 2.4× to 2.6× and Runners from 3× to 3.2×. Cryo keeps targets in range longer for upgraded Railguns and Mortars. Spawn timing, rewards and waves 1–7 are unchanged.
+| 1 | 10 Drone (0.3 / 1.15 / 0.85×) | 120 |
+| 2 | 11 Drone (0.3 / 1.00 / 0.90×) | 132 |
+| 3 | 14 Runner (0.3 / 0.78 / 1.15×) | 140 |
+| 4 | 4 Juggernaut (0.3 / 2.25 / 1.00×)<br>5 Drone (1.0 / 1.15 / 1.20×) | 160 |
+| 5 | 1 Elite (2.0 / – / 1.15×)<br>6 Drone (0.3 / 0.95 / 1.30×)<br>5 Runner (4.0 / 0.65 / 1.30×) | 167 |
+| 6 | 8 Drone (0.3 / 0.55 / 1.60×)<br>8 Runner (2.8 / 0.60 / 1.65×) | 176 |
+| 7 | 5 Juggernaut (0.3 / 1.85 / 1.45×)<br>8 Runner (2.0 / 0.70 / 1.75×) | 205 |
+| 8 | 9 Drone (0.9 / 0.48 / 2.15×)<br>5 Juggernaut (0.3 / 1.75 / 1.85×) | 233 |
+| 9 | 4 Juggernaut (0.3 / 1.80 / 2.10×)<br>6 Drone (1.8 / 0.65 / 2.45×)<br>7 Runner (3.8 / 0.55 / 2.45×) | 242 |
+| 10 | 2 Elite (0.3 / 3.60 / 2.15×)<br>7 Drone (1.0 / 0.55 / 2.50×)<br>6 Runner (3.8 / 0.50 / 2.50×) | 234 |
+| 11 | 6 Juggernaut (0.3 / 1.45 / 2.45×)<br>9 Runner (2.8 / 0.50 / 3.00×) | 240 |
+| 12 | 10 Drone (0.9 / 0.42 / 3.25×)<br>6 Juggernaut (0.3 / 1.40 / 2.70×) | 270 |
+| 13 | 6 Juggernaut (0.3 / 1.30 / 3.05×)<br>6 Drone (1.8 / 0.50 / 3.50×)<br>7 Runner (3.8 / 0.45 / 3.50×) | 280 |
+| 14 | 7 Juggernaut (0.3 / 1.20 / 3.25×)<br>7 Drone (1.8 / 0.48 / 3.70×)<br>8 Runner (4.5 / 0.42 / 3.70×) | 339 |
+| 15 | 1 Rift Colossus (0.3 / – / 2.75×)<br>4 Juggernaut (2.0 / 1.70 / 3.00×)<br>10 Runner (5.5 / 0.45 / 3.50×) | 350 |
 
 ## Reproducing the runs
 
-Run `npm.cmd run test -- tests/balance.test.ts --silent=false --reporter=verbose`. The test uses the default simulation at 60 frames per second. Before each wave's first tick it buys the next affordable towers in the listed order. Once all seven are built, it upgrades the line to level 2 and then level 3 in order. Purchases stop at the first unaffordable step. No sales, pauses or mid-wave spending occur.
-
-Coordinates are zero-based (column, row).
-
-- **Balanced** builds Pulse (3,3), Railgun (8,6), Cryo (5,6), Mortar (5,5), Pulse (10,4), Railgun (11,5), Mortar (8,5).
-- **Sniper** builds Railgun (5,5), Pulse (8,6), Cryo (5,6), Railgun (8,5), Railgun (11,5), Pulse (10,4), Railgun (3,3).
-- **Splash** builds Mortar (5,5), Pulse (8,6), Cryo (5,6), Pulse (3,3), Mortar (8,5), Pulse (10,4), Mortar (11,5).
-- **Neglect** buys one Pulse (3,3) and never upgrades it.
-
-- **Obsidian** builds Pulse (4,7), Railgun (7,4), Cryo (6,3), Mortar (6,2), Pulse (9,2), Railgun (8,3), Mortar (9,5).
-- **Crimson** builds Pulse (2,2), Railgun (5,5), Cryo (4,6), Mortar (5,7), Pulse (8,3), Railgun (9,5), Mortar (6,5).
-
-## M7 measurements
-
-Each timing pair gives combat seconds at 1× / 2×. Both runs used the same placement and upgrade plan. For the new Crimson Nexus route, the baseline uses the original wave schedule on the new geometry. Outcome, core HP and remaining gold were unchanged across schedules and speeds.
-
-| Map | Plan | Outcome | HP | Gold left | Before (s) | M7 (s) |
-| --- | --- | --- | ---: | ---: | ---: | ---: |
-| 알파 섹터 | Balanced | Victory W15 | 20 | 465 | 334.78 / 167.43 | 347.88 / 174.02 |
-| 알파 섹터 | Sniper | Victory W15 | 20 | 367 | 333.13 / 166.62 | 339.28 / 169.70 |
-| 알파 섹터 | Splash | Victory W15 | 20 | 367 | 344.55 / 172.32 | 353.85 / 176.97 |
-| 알파 섹터 | Neglect | Defeat W4 | 0 | 386 | 122.28 / 61.15 | 122.28 / 61.15 |
-| 옵시디언 회랑 | Obsidian | Victory W15 | 20 | 465 | 321.38 / 160.75 | 330.20 / 165.15 |
-| 크림슨 넥서스 | Crimson | Victory W15 | 20 | 465 | 326.45 / 163.28 | 346.13 / 173.13 |
-
-Each victory earned 2,899 gold and 6,125 points from 190 kills. Balanced, Obsidian and Crimson finished with the last Mortar at level 2. All other winning towers reached level 3. Neglect earned 186 gold from 17 kills. The 2× runs round each wave up to a whole display frame.
-
-M7 added 6.15–19.68 seconds at 1×. Combat took 5.50–5.90 minutes excluding player planning. All five plans cleared without leaks, so these runs establish clearability but leave the difficulty of less efficient builds and the 15–25 minute human session target unmeasured.
+- `npm run test -- tests/balance.test.ts --reporter=verbose`
+- `npm run test -- tests/m9_balance.test.ts --reporter=verbose`
+- `npm run test -- tests/m10_balance_fun.test.ts --reporter=verbose`

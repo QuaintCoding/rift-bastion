@@ -59,15 +59,15 @@ describe('tower targeting and statistics', () => {
     sim.enemies[1].hp = 15
     const tower = sim.placeTower(0, 1, 'plasma_mortar').tower!
     sim.step(0.2)
-    expect(tower).toMatchObject({ totalDamageDealt: 61, killCount: 2 })
-    expect(sim.enemies[0].hp).toBe(19)
+    expect(tower).toMatchObject({ totalDamageDealt: 63, killCount: 2 })
+    expect(sim.enemies[0].hp).toBe(17)
     expect(sim.consumeKillEvents()).toHaveLength(2)
   })
 })
 
 describe('EMP overload and core repair', () => {
   it('checks wave, live targets and funds in order without charging', () => {
-    const sim = new GameSimulation({ initialGold: 59 })
+    const sim = new GameSimulation({ initialGold: 54 })
     expect(sim.useSkill('emp_overload')).toEqual({ ok: false, reason: 'not_in_wave' })
     sim.startWave()
     expect(sim.useSkill('emp_overload')).toEqual({ ok: false, reason: 'no_targets' })
@@ -75,7 +75,7 @@ describe('EMP overload and core repair', () => {
     expect(sim.useSkill('emp_overload')).toEqual({ ok: false, reason: 'insufficient_gold' })
     sim.enemies[0].escaped = true
     expect(sim.canUseSkill('emp_overload')).toEqual({ ok: false, reason: 'no_targets' })
-    expect(sim.gold).toBe(59)
+    expect(sim.gold).toBe(54)
   })
 
   it('damages all live enemies and keeps the strongest and longest slow', () => {
@@ -87,20 +87,20 @@ describe('EMP overload and core repair', () => {
     expect(sim.getSnapshot()).toEqual(before)
     expect(sim.useSkill('emp_overload')).toEqual({ ok: true, skillId: 'emp_overload', affectedCount: 3 })
     expect(sim.enemies.map(e => [e.hp, e.slowMultiplier, e.slowRemainingSec]))
-      .toEqual([[30, 0.65, 2.5], [30, 0.5, 4], [30, 0.65, 2.5]])
+      .toEqual([[20, 0.55, 3], [20, 0.5, 4], [20, 0.55, 3]])
     expect(sim.useSkill('emp_overload')).toEqual({ ok: false, reason: 'cooldown' })
-    expect(sim.getSnapshot()).toMatchObject({ gold: 240, empCooldownRemaining: 22 })
+    expect(sim.getSnapshot()).toMatchObject({ gold: 245, empCooldownRemaining: 20 })
   })
 
   it('settles an EMP kill once even with an incoming shot', () => {
     const sim = activeWave()
     const tower = sim.placeTower(0, 1).tower!
     sim.step(0)
-    sim.enemies[0].hp = 25
+    sim.enemies[0].hp = 35
     sim.useSkill('emp_overload')
     sim.step(1)
     expect(sim.getSnapshot()).toMatchObject({
-      status: 'victory', kills: 1, score: 20, gold: 152, enemies: [], projectiles: [],
+      status: 'victory', kills: 1, score: 20, gold: 157, enemies: [], projectiles: [],
     })
     expect(tower).toMatchObject({ killCount: 0, totalDamageDealt: 0 })
     expect(sim.consumeKillEvents()).toEqual([
@@ -126,27 +126,27 @@ describe('EMP overload and core repair', () => {
     expect(sim.useSkill('core_repair')).toEqual({ ok: true, skillId: 'core_repair', restoredHp })
     expect(sim.useSkill('core_repair')).toEqual({ ok: false, reason: 'cooldown' })
     expect(sim.getSnapshot()).toMatchObject({
-      coreHp: hp + restoredHp, maxCoreHp: 7, gold: 210, repairCooldownRemaining: 30,
+      coreHp: hp + restoredHp, maxCoreHp: 7, gold: 220, repairCooldownRemaining: 28,
     })
   })
 
   it('rejects unaffordable repair and ticks both cooldowns only during active play', () => {
-    const sim = new GameSimulation({ initialGold: 89 })
+    const sim = new GameSimulation({ initialGold: 79 })
     sim.coreHp = 10
     expect(sim.useSkill('core_repair')).toEqual({ ok: false, reason: 'insufficient_gold' })
     sim.gold = 500
     sim.useSkill('core_repair')
     sim.step(1)
-    expect(sim.repairCooldownRemaining).toBe(30)
+    expect(sim.repairCooldownRemaining).toBe(28)
     sim.startWave()
     sim.step(0.3)
     sim.useSkill('emp_overload')
     sim.setPaused(true)
     sim.step(5)
-    expect(sim.empCooldownRemaining).toBe(22)
-    expect(sim.repairCooldownRemaining).toBeCloseTo(29.7)
+    expect(sim.empCooldownRemaining).toBe(20)
+    expect(sim.repairCooldownRemaining).toBeCloseTo(27.7)
     sim.setPaused(false)
-    sim.step(22)
+    sim.step(20)
     expect(sim.canUseSkill('emp_overload').ok).toBe(true)
     expect(sim.repairCooldownRemaining).toBeCloseTo(7.7)
     sim.step(8)
@@ -200,7 +200,7 @@ describe('maps, endless waves and speed', () => {
       ['juggernaut', 7, 1.3, 0.3], ['drone', 7, 0.5, 2],
       ['runner', 7, 0.45, 5], ['elite', 2, 2.8, 1.8],
     ])
-    expect(even.groups.every(g => g.hpMultiplier === Number((1.75 * 1.095).toFixed(2)))).toBe(true)
+    expect(even.groups.every(g => g.hpMultiplier === Number((2.2 * 1.135).toFixed(2)))).toBe(true)
     const odd = generateEndlessWave(17)
     expect(odd.isEliteWave).toBe(false)
     expect(odd.groups.some(g => g.enemyTypeId === 'elite')).toBe(false)
@@ -210,8 +210,8 @@ describe('maps, endless waves and speed', () => {
       ['rift_colossus', 2, 5.5, 0.3], ['elite', 2, 2.8, 1.8],
       ['juggernaut', 9, 1.2, 2.2], ['runner', 13, 0.45, 4.2],
     ])
-    const scale = Number((1.75 * 1.095 ** 5).toFixed(2))
-    expect(boss.groups.map(g => g.hpMultiplier)).toEqual([Number((scale * 0.72).toFixed(2)), scale, scale, scale])
+    const scale = Number((2.2 * 1.135 ** 5).toFixed(2))
+    expect(boss.groups.map(g => g.hpMultiplier)).toEqual([Number((scale * 0.76).toFixed(2)), scale, scale, scale])
   })
 
   it('continues from campaign victory through the Wave 20 bosses and resets', () => {

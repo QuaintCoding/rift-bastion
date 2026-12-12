@@ -166,9 +166,14 @@ footer img { width: clamp(34px,10vw,54px) }
   font-size: clamp(11px, 2vw, 13px); color: #ffbdc7;
 }
 #boss-hp { font-family: monospace; color: white }
-.boss-track { grid-column: 1 / -1; background: #572439; overflow: hidden; border-radius: 3px }
+.boss-track, .boss-shield-track { grid-column: 1 / -1; background: #572439; overflow: hidden; border-radius: 3px }
+.boss-shield-track { background: #102a43 }
 #boss-fill {
   height: 5px; background: linear-gradient(90deg,#e11d48,#fda4af);
+  transform-origin: left; transition: transform 100ms linear;
+}
+#boss-shield-fill {
+  height: 4px; background: linear-gradient(90deg,#0284c7,#7dd3fc);
   transform-origin: left; transition: transform 100ms linear;
 }
 #phaser-root { width: 100%; aspect-ratio: 16 / 10; position: relative; overflow: hidden; box-shadow: 0 0 0 1px #4ddfff48 }
@@ -204,15 +209,19 @@ kbd { display: none }
 #command-bar button { padding-inline: 1px; white-space: nowrap }
 #btn-early-call { grid-column: 1/-1; grid-row: 1; color: var(--gold); border-color: #997946 }
 @media (max-width:959px) and (orientation:portrait) {
+  #play-layout { flex: 1; grid-template-rows: auto 1fr }
+  #tactical-dock { flex: 1 }
   #tactical-dock, #top-hud { gap: 5px; padding: 6px }
-  #inspector-panel { padding: 5px }
+  #inspector-panel { padding: 6px }
+  #inspector-panel .actions { gap: 5px }
   #details { font-size: 12px; margin: 2px 0 }
   #tower-palette button { padding-block: 1px }
   #tower-palette img { width: 28px; height: 28px }
-  #inspector-panel:not([hidden]) + #tower-palette img { display: none }
+  #inspector-panel:not([hidden]) + #tower-palette { display: none }
   #branch-actions { grid-template-columns: repeat(2,minmax(0,1fr)) }
   #branch-actions button { padding: 2px 4px; font-size: 12px; word-break: keep-all }
   #tactical-dock h2 { font-size: 14px }
+  #command-bar { position: sticky; bottom: 0; z-index: 2; background: var(--panel); padding-top: 4px; margin-top: auto }
 }
 @media (min-width:560px) {
   .stats { grid-template-columns: repeat(6,minmax(0,1fr)) }

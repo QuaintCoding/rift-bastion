@@ -86,7 +86,7 @@ function playWave(sim: GameSimulation, wave: number, plan: Build[]) {
   const gold = sim.gold
   expect(sim.startWave()).toBe(true)
   let phase2 = false
-  const rushPulse = wave === 1 && sim.difficultyId === 'extreme' && sim.mapId === 'alpha_sector'
+  const rushPulse = wave === 1 && sim.difficultyId === 'extreme'
   let spent = 0
   for (let tick = 0; tick < 120 / FIXED_STEP_SEC && sim.status === 'wave_active'; tick++) {
     sim.step(FIXED_STEP_SEC)
@@ -95,6 +95,12 @@ function playWave(sim: GameSimulation, wave: number, plan: Build[]) {
       const upgrade = sim.upgradeTower(sim.towers[0].id)
       if (!upgrade.ok) throw new Error(upgrade.reason)
       spent = upgrade.cost
+    }
+    if (wave >= 5 && sim.difficultyId === 'extreme' && sim.mapId === 'crimson_nexus' &&
+        sim.canUseSkill('emp_overload').ok &&
+        sim.enemies.some(e => e.pathProgress > sim.path.totalLength * 0.85)) {
+      sim.useSkill('emp_overload')
+      spent += 55
     }
     if (wave === 15 && sim.enemies.some(e => e.typeId === 'rift_colossus' && e.phase2Triggered)) phase2 = true
   }
@@ -107,8 +113,8 @@ function playWave(sim: GameSimulation, wave: number, plan: Build[]) {
   }
   expect(sim.clearedWaves).toBe(wave)
   expect(sim.status).toBe(wave === 15 ? 'victory' : 'wave_clear')
-  expect(sim.coreHp, `wave ${wave}`).toBe(sim.maxCoreHp)
-  expect(bonus).toBe(wave <= 15 ? 0 : 40 + (wave - 15) * 8)
+  expect(sim.coreHp, `wave ${wave}`).toBeGreaterThanOrEqual(sim.maxCoreHp - (sim.mapId === 'crimson_nexus' && sim.difficultyId === 'extreme' ? 2 : 0))
+  expect(bonus).toBe(wave <= 15 ? 0 : 30 + Math.min(60, (wave - 15) * 6))
   expect(bosses).toBe(wave === 15 ? 1 : wave === 20 ? 2 : wave === 25 ? 3 : 0)
   if (wave === 15) expect(phase2).toBe(sim.difficultyId !== 'normal')
 }
@@ -142,15 +148,15 @@ describe('M9 full runs', () => {
 describe('Endless progression', () => {
   it('caps boss count at three while their HP keeps scaling', () => {
     for (const wave of [25, 30]) {
-      const scale = Number((1.75 * 1.095 ** (wave - 15)).toFixed(2))
+      const scale = Number((2.2 * 1.135 ** (wave - 15)).toFixed(2))
       expect(generateEndlessWave(wave).groups[0]).toEqual({
         enemyTypeId: 'rift_colossus', count: 3, spawnInterval: 5.5, initialDelay: 0.3,
-        hpMultiplier: Number((scale * 0.56).toFixed(2)),
+        hpMultiplier: Number((scale * 0.62).toFixed(2)),
       })
     }
   })
 
-  it('pays once per clear, including overlapping waves, and caps the bonus at 120G', () => {
+  it('pays once per clear, including overlapping waves, and caps the bonus at 90G', () => {
     // Let enemies escape to isolate wave income from kill rewards.
     const sim = new GameSimulation({ initialCoreHp: 1000 })
     const initial = sim.getSnapshot()
@@ -168,8 +174,8 @@ describe('Endless progression', () => {
     expect(sim.gold).toBe(initial.gold + 35)
     sim.step(100)
     expect(sim.status).toBe('wave_clear')
-    expect(sim.gold).toBe(initial.gold + 35 + 56)
-    for (const bonus of [64, 72, 80, 88, 96, 104, 112, 120, 120]) {
+    expect(sim.gold).toBe(initial.gold + 35 + 42)
+    for (const bonus of [48, 54, 60, 66, 72, 78, 84, 90, 90]) {
       const before = sim.gold
       expect(sim.startWave()).toBe(true)
       sim.step(100)

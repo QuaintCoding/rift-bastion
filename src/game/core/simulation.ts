@@ -1,5 +1,6 @@
 import {
-  EMP_COOLDOWN_SEC, EMP_COST, EMP_DAMAGE, EMP_SLOW_DURATION_SEC, EMP_SLOW_MULTIPLIER,
+  EMP_COOLDOWN_SEC, EMP_COST, EMP_DAMAGE, EMP_HP_RATIO_BOSS, EMP_HP_RATIO_NORMAL,
+  EMP_SHIELD_MULTIPLIER, EMP_SLOW_DURATION_SEC, EMP_SLOW_MULTIPLIER,
   FIXED_STEP_SEC, MAX_FRAME_DELTA_SEC, MAX_TOWER_LEVEL,
   REPAIR_AMOUNT, REPAIR_COOLDOWN_SEC, REPAIR_COST,
 } from '../config/constants'
@@ -197,7 +198,7 @@ export class GameSimulation {
     tower.range = Number((range * (tower.tileBuff === 'range_boost' ? 1.2 : 1)).toFixed(2))
     if (tower.level === 3) {
       tower.branch = branch
-      if (tower.typeId === 'pulse_cannon' && branch === 'A') tower.cooldown *= 0.74
+      if (tower.typeId === 'pulse_cannon' && branch === 'A') tower.cooldown *= 0.8
     }
     this.refreshAuras()
     return result
@@ -214,7 +215,7 @@ export class GameSimulation {
         if (source === tower) continue
         const radius = distance(tower, source)
         if (source.typeId === 'pulse_cannon' && radius <= 2.2) tower.effectiveCooldown = tower.cooldown / 1.18
-        if (source.typeId === 'orbital_beacon' && radius <= 2.4) {
+        if (source.typeId === 'orbital_beacon' && radius <= 2.6) {
           tower.effectiveDamage = tower.damage * 1.15
           tower.effectiveRange = tower.range * 1.1
         }
@@ -265,7 +266,9 @@ export class GameSimulation {
     for (const enemy of this.enemies.slice()) {
       if (!enemy.alive || enemy.escaped) continue
       affectedCount++
-      this.applyDamage(enemy, EMP_DAMAGE, undefined, 2.5)
+      const empDmg = Math.max(EMP_DAMAGE, Math.round(enemy.maxHp *
+        (ENEMY_CONFIGS[enemy.typeId].isBoss ? EMP_HP_RATIO_BOSS : EMP_HP_RATIO_NORMAL)))
+      this.applyDamage(enemy, empDmg, undefined, EMP_SHIELD_MULTIPLIER)
       enemy.slowMultiplier = Math.min(enemy.slowMultiplier, EMP_SLOW_MULTIPLIER)
       enemy.slowRemainingSec = Math.max(enemy.slowRemainingSec, EMP_SLOW_DURATION_SEC)
     }
@@ -411,19 +414,21 @@ export class GameSimulation {
         ? 'victory' : 'wave_clear'
       if (this.endlessMode && this.currentWaveIndex >= this.config.waves.length) {
         const endlessDepth = this.currentWaveIndex - this.config.waves.length + 1
-        this.gold += 40 + Math.min(80, endlessDepth * 8)
+        this.gold += 30 + Math.min(60, endlessDepth * 6)
       }
     }
   }
 
   private spawnEnemy(group: Pick<WaveSpawnGroup, 'enemyTypeId' | 'hpMultiplier'>, waveNumber: number, pathProgress = 0): void {
     const { id, speed, rewardGold, coreDamage, scoreValue, maxHp: baseHp } = ENEMY_CONFIGS[group.enemyTypeId]
-    const maxHp = baseHp * group.hpMultiplier * this.difficulty.enemyHpMultiplier
-    const shield = id === 'juggernaut' ? Math.round(maxHp * 0.2 * this.difficulty.shieldMultiplier) : 0
+    const mapDef = MAP_CONFIGS[this.mapId]
+    const maxHp = baseHp * group.hpMultiplier * this.difficulty.enemyHpMultiplier * mapDef.enemyHpMultiplier
+    const shieldRate = id === 'juggernaut' ? 0.2 : id === 'elite' ? 0.25 : 0
+    const shield = shieldRate > 0 ? Math.round(maxHp * shieldRate * this.difficulty.shieldMultiplier) : 0
     const { x, y } = this.path.samplePositionAtDistance(pathProgress)
     this.enemies.push({
       id: this.nextEnemyId++, typeId: id, waveNumber, x, y, hp: maxHp, maxHp,
-      speed: speed * this.difficulty.enemySpeedMultiplier,
+      speed: speed * this.difficulty.enemySpeedMultiplier * mapDef.enemySpeedMultiplier,
       pathProgress, rewardGold, coreDamage, scoreValue: Math.round(scoreValue * this.difficulty.scoreMultiplier),
       shield, maxShield: shield, shieldBrokenTriggered: false, phase2Triggered: false,
       speedBoostRemainingSec: 0, auraHealTimer: 0, vulnerableRemainingSec: 0, vulnerableMultiplier: 1,
@@ -553,7 +558,7 @@ export class GameSimulation {
     if (tower.typeId === 'orbital_beacon' && tower.branch === 'A') {
       tower.consecutiveHits = tower.consecutiveTargetId === target.id ? tower.consecutiveHits + 1 : 1
       tower.consecutiveTargetId = target.id
-      damage *= Math.min(2, 1 + (tower.consecutiveHits - 1) * 0.25)
+      damage *= Math.min(2.25, 1 + (tower.consecutiveHits - 1) * 0.25)
     }
     const frost = tower.typeId === 'cryo_emitter' && tower.branch === 'A'
     const shock = tower.typeId === 'plasma_mortar' && tower.branch === 'B'
@@ -563,7 +568,7 @@ export class GameSimulation {
       x: tower.x, y: tower.y, lastTargetX: target.x, lastTargetY: target.y,
       towerTypeId: tower.typeId, sourceX: tower.x, sourceY: tower.y,
       speed: projectileSpeed, damage, active: true, branch: tower.branch,
-      splashRadius: shock ? 1.35 : frost ? 1 : splashRadius,
+      splashRadius: shock ? 1.45 : frost ? 1 : splashRadius,
       slowMultiplier: shock ? 0.6 : frost ? 0.55 : ion ? 0.75 : slowMultiplier,
       slowDurationSec: shock || ion ? 1.5 : slowDurationSec,
     })
@@ -619,13 +624,13 @@ export class GameSimulation {
       if (slayer || enemy.vulnerableMultiplier > 1 || (enemy.shield && shieldFactor > 1)
         || (source && shot.damage > source.damage)) event.isCritOrBonus = true
       const shielded = enemy.shield > 0
-      const dealt = this.applyDamage(enemy, damage * (slayer ? 1.5 : 1), source, shieldFactor)
+      const dealt = this.applyDamage(enemy, damage * (slayer ? 1.55 : 1), source, shieldFactor)
       if (splashRadius > 0 || enemy === target) event.damage += dealt
       if (shielded && !enemy.shield) event.shieldBroken = true
       if (!enemy.alive) return
       if (towerTypeId === 'plasma_mortar' && branch === 'A') {
-        enemy.burnDps = 22
-        enemy.burnRemainingSec = 3
+        enemy.burnDps = 38
+        enemy.burnRemainingSec = 3.5
         enemy.burnSourceTowerId = shot.sourceTowerId
       }
       const brittle = towerTypeId === 'cryo_emitter' && branch === 'B'
@@ -673,7 +678,7 @@ export class GameSimulation {
           distance(e, target) <= config.range)
         aligned.sort((a, b) => distance(target, a) - distance(target, b) || a.id - b.id)
         for (const enemy of aligned.slice(0, 2)) {
-          strike(enemy, shot.damage * 0.65)
+          strike(enemy, shot.damage * 0.7)
           event.piercePoints.push({ x: enemy.x, y: enemy.y })
         }
       }

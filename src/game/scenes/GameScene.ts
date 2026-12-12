@@ -10,12 +10,22 @@ import type { HudController } from '../ui/HudController'
 
 export const GAME_WIDTH = GRID_COLS * S
 export const GAME_HEIGHT = GRID_ROWS * S
+export const RENDER_SCALE = 2
 const cyan = 0x52efff
 const violet = 0xbe8cff
 const boards = {
-  alpha_sector: { key: 'map-alpha', color: cyan },
-  obsidian_spiral: { key: 'map-obsidian', color: violet },
-  crimson_nexus: { key: 'map-crimson', color: 0xfb7185 },
+  alpha_sector: {
+    key: 'map-alpha', color: 0x38e8ff, base: 0x091322, bgTint: 0xdff4ff, bgAlpha: 0.48,
+    pathFill: 0x050e1d, padFill: 0x11233a, padStroke: 0x38bdf8, accentDim: 0x1b3654,
+  },
+  obsidian_spiral: {
+    key: 'map-obsidian', color: 0xc084fc, base: 0x0e0a1a, bgTint: 0xe7d4ff, bgAlpha: 0.58,
+    pathFill: 0x090614, padFill: 0x1c1433, padStroke: 0xa855f7, accentDim: 0x312154,
+  },
+  crimson_nexus: {
+    key: 'map-crimson', color: 0xfb7185, base: 0x140a10, bgTint: 0xffccd5, bgAlpha: 0.46,
+    pathFill: 0x0d0710, padFill: 0x24131c, padStroke: 0xf43f5e, accentDim: 0x441c2c,
+  },
 }
 const towerSize: Record<TowerTypeId, number> = {
   pulse_cannon: 58, railgun: 72, cryo_emitter: 56, plasma_mortar: 62,
@@ -27,7 +37,7 @@ const enemySize: Record<EnemyTypeId, number> = {
 type Graphics = Phaser.GameObjects.Graphics
 type Pool = Map<number,Phaser.GameObjects.Image>
 type Pointer = Phaser.Input.Pointer
-const cell = (p: Pointer) => ({ col: Math.floor(p.x / S), row: Math.floor(p.y / S) })
+const cell = (p: Pointer) => ({ col: Math.floor(p.worldX / S), row: Math.floor(p.worldY / S) })
 const accent = (id: TowerTypeId) => parseInt(TOWER_CONFIGS[id].accentColor.slice(1),16)
 
 export class GameScene extends Phaser.Scene {
@@ -39,6 +49,7 @@ export class GameScene extends Phaser.Scene {
   private sparePopups: Phaser.GameObjects.Text[] = []
   private under!: Graphics
   private over!: Graphics
+  private tileTooltip?: Phaser.GameObjects.Text
   private hover?: GridCoord
   private lastShot = 0
   private motion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -57,6 +68,7 @@ export class GameScene extends Phaser.Scene {
   create() {
     this.hud = this.registry.get('hud')
     this.hud.onPulse = id => this.pulse(id)
+    this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_WIDTH / 2, GAME_HEIGHT / 2)
     const resize = () => {
       if (this.hud.playing) this.scale.refresh()
     }
@@ -86,80 +98,188 @@ export class GameScene extends Phaser.Scene {
     this.enemySprites.clear()
     this.popups.clear()
     this.sparePopups.length = 0
+    this.tileTooltip = undefined
     this.hover = this.sim = undefined
     this.lastShot = 0
   }
 
   private drawBoard(sim: GameSimulation) {
-    const { key: mapKey, color } = boards[sim.mapId]
+    this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_WIDTH / 2, GAME_HEIGHT / 2)
+    const theme = boards[sim.mapId]
+    const { key: mapKey, color } = theme
     const path = sim.path
+    this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, theme.base)
     if (this.textures.exists(mapKey)) {
-      this.add.image(448,280,mapKey).setDisplaySize(GAME_WIDTH,GAME_HEIGHT).setTint(0xbfcfe0)
-    } else this.add.rectangle(448,280,GAME_WIDTH,GAME_HEIGHT,0x22354b)
-    const g = this.add.graphics()
-    g.lineStyle(1,0xbde9ff,.23)
-    for (let x = 0; x <= GAME_WIDTH; x += S) g.lineBetween(x,0,x,GAME_HEIGHT)
-    for (let y = 0; y <= GAME_HEIGHT; y += S) g.lineBetween(0,y,GAME_WIDTH,y)
+      this.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, mapKey)
+        .setDisplaySize(GAME_WIDTH, GAME_HEIGHT)
+        .setTint(theme.bgTint)
+        .setAlpha(theme.bgAlpha)
+    }
 
+    const g = this.add.graphics()
+    // Outer frame bevel & subtle grid seams
+    g.lineStyle(1, color, 0.14)
+    for (let x = 0; x <= GAME_WIDTH; x += S) g.lineBetween(x, 0, x, GAME_HEIGHT)
+    for (let y = 0; y <= GAME_HEIGHT; y += S) g.lineBetween(0, y, GAME_WIDTH, y)
+
+    // Buildable tactical mount pads on non-path, non-special cells
+    const specialKeys = new Set(MAP_CONFIGS[sim.mapId].tacticalTiles.map(t => `${t.col},${t.row}`))
+    for (let col = 0; col < GRID_COLS; col++) {
+      for (let row = 0; row < GRID_ROWS; row++) {
+        if (path.isPathCell(col, row) || specialKeys.has(`${col},${row}`)) continue
+        const x = col * S, y = row * S
+        g.fillStyle(theme.padFill, 0.52).fillRoundedRect(x + 3, y + 3, S - 6, S - 6, 5)
+        g.lineStyle(1, theme.padStroke, 0.24).strokeRoundedRect(x + 3, y + 3, S - 6, S - 6, 5)
+        // Top highlight and corner rivets for crisp depth
+        g.lineStyle(1, 0xffffff, 0.08).lineBetween(x + 6, y + 4, x + S - 6, y + 4)
+        g.fillStyle(theme.padStroke, 0.35)
+        for (const [rx, ry] of [[x + 7, y + 7], [x + S - 7, y + 7], [x + 7, y + S - 7], [x + S - 7, y + S - 7]]) {
+          g.fillCircle(rx, ry, 1.1)
+        }
+      }
+    }
+
+    // Multi-layer recessed trench path
     for (let i = 0; i <= path.totalLength; i++) {
       const p = path.samplePositionAtDistance(i)
-      const x = p.x*S, y = p.y*S
-      g.fillStyle(0x0b1628,.72).fillRect(x-28,y-28,S,S)
-      for (const [dx,dy] of [[1,0],[0,1],[-1,0],[0,-1]]) {
-        if (path.isPathCell(p.x-.5+dx,p.y-.5+dy)) continue
-        const a = x + dx*26, b = y + dy*26
-        for (const [width,opacity] of [[7,.16],[2,.86]]) {
-          g.lineStyle(width,color,opacity).lineBetween(a-dy*28,b-dx*28,a+dy*28,b+dx*28)
-        }
-      }
-      if (!i || i === path.totalLength) continue
-      const next = path.samplePositionAtDistance(i+1)
-      const dx = next.x-p.x, dy = next.y-p.y
-      g.lineStyle(3,color,.8)
-      for (const sign of [-1,1]) {
-        g.lineBetween(x-5*dx+sign*8*dy,y-5*dy+sign*8*dx,x+4*dx,y+4*dy)
+      const x = p.x * S, y = p.y * S
+      g.fillStyle(theme.pathFill, 0.92).fillRect(x - S / 2, y - S / 2, S, S)
+      g.fillStyle(theme.accentDim, 0.26).fillRect(x - S / 2 + 5, y - S / 2 + 5, S - 10, S - 10)
+      // Subtle transverse track seams
+      g.lineStyle(1, color, 0.12).strokeRect(x - S / 2 + 2, y - S / 2 + 2, S - 4, S - 4)
+    }
+
+    // Continuous center conduit line along waypoints
+    const wps = MAP_CONFIGS[sim.mapId].waypoints
+    if (wps.length > 1) {
+      const conduitPts = wps.map(w => ({ x: (w.col + 0.5) * S, y: (w.row + 0.5) * S }))
+      g.lineStyle(6, color, 0.08).strokePoints(conduitPts)
+      g.lineStyle(1.5, color, 0.28).strokePoints(conduitPts)
+    }
+
+    // Neon trench rails & metallic wall bevel along path outer edges
+    for (let i = 0; i <= path.totalLength; i++) {
+      const p = path.samplePositionAtDistance(i)
+      const x = p.x * S, y = p.y * S
+      for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+        if (path.isPathCell(p.x - 0.5 + dx, p.y - 0.5 + dy)) continue
+        const wx = x + dx * 26.5, wy = y + dy * 26.5
+        g.lineStyle(6, 0x02060d, 0.85).lineBetween(wx - dy * 28, wy - dx * 28, wx + dy * 28, wy + dx * 28)
+        const ax = x + dx * 25.5, ay = y + dy * 25.5
+        g.lineStyle(6, color, 0.18).lineBetween(ax - dy * 28, ay - dx * 28, ax + dy * 28, ay + dx * 28)
+        g.lineStyle(2, color, 0.92).lineBetween(ax - dy * 28, ay - dx * 28, ax + dy * 28, ay + dx * 28)
+        g.lineStyle(1, 0xffffff, 0.45).lineBetween(ax - dy * 28, ay - dx * 28, ax + dy * 28, ay + dx * 28)
       }
     }
+
+    // High-contrast tactical special tiles
     for (const { col, row, type } of MAP_CONFIGS[sim.mapId].tacticalTiles) {
-      const x = col*S, y = row*S
+      const x = col * S, y = row * S
+      const cx = x + S / 2, cy = y + S / 2
       if (type === 'blocked') {
-        g.fillStyle(0x0f172a,.96).fillRoundedRect(x+3,y+3,S-6,S-6,6)
-        g.lineStyle(2,0x64748b).strokeRoundedRect(x+3,y+3,S-6,S-6,6)
+        g.fillStyle(0x02060f, 0.9).fillRoundedRect(x + 2, y + 3, S - 4, S - 4, 6)
+        g.fillStyle(0x162033, 0.98).fillRoundedRect(x + 3, y + 2, S - 6, S - 6, 6)
+        g.lineStyle(1.5, 0x64748b, 0.9).strokeRoundedRect(x + 3, y + 2, S - 6, S - 6, 6)
+        g.lineStyle(1, 0x94a3b8, 0.45).lineBetween(x + 7, y + 4, x + S - 7, y + 4)
         for (let i = -2; i <= 2; i++) {
-          const offset = i*12
-          const a = Math.max(0,offset), b = Math.max(0,-offset)
-          g.lineStyle(5,i % 2 ? 0xf43f5e : 0x64748b,.55)
-            .lineBetween(x+10+a,y+S-10-b,x+S-10-b,y+10+a)
+          const offset = i * 11
+          const a = Math.max(0, offset), b = Math.max(0, -offset)
+          g.lineStyle(4.5, i % 2 ? 0xf43f5e : 0x475569, i % 2 ? 0.65 : 0.55)
+            .lineBetween(x + 9 + a, y + S - 9 - b, x + S - 9 - b, y + 9 + a)
+        }
+        // Center prohibition emblem
+        g.fillStyle(0x0b1220, 0.95).fillCircle(cx, cy, 11)
+        g.lineStyle(2.2, 0xfb7185, 0.95).strokeCircle(cx, cy, 9.5)
+        g.lineStyle(2.2, 0xfb7185, 0.95).lineBetween(cx - 6, cy + 6, cx + 6, cy - 6)
+        for (const [rx, ry] of [[x + 7, y + 6], [x + S - 7, y + 6], [x + 7, y + S - 7], [x + S - 7, y + S - 7]]) {
+          g.fillStyle(0x94a3b8, 0.85).fillCircle(rx, ry, 1.4)
         }
         continue
       }
-      const range = type === 'range_boost'
-      const tint = range ? 0x22d3ee : 0xf59e0b
-      g.fillStyle(tint,.16).fillRoundedRect(x+3,y+3,S-6,S-6,6)
-      g.lineStyle(2,tint,.9).strokeRoundedRect(x+3,y+3,S-6,S-6,6)
-      g.fillStyle(0x061123,.9).fillRoundedRect(x+S/2-17,y+S/2-8,34,16,4)
-      this.add.text(x+S/2,y+S/2,range ? 'RNG+' : 'SPD+',{
-        font: 'bold 10px monospace', color: range ? '#22d3ee' : '#f59e0b', resolution: 2,
-      }).setOrigin(.5)
+
+      const isRange = type === 'range_boost'
+      const neon = isRange ? 0x22d3ee : 0xfbbf24
+      const padBg = isRange ? 0x072638 : 0x2a1b05
+      const bevelBg = isRange ? 0x0c3c56 : 0x472d08
+      const pillBg = isRange ? 0x031322 : 0x1a1003
+      const labelColor = isRange ? '#7df9ff' : '#fde68a'
+
+      // 3D drop shadow + stepped tactical plate
+      g.fillStyle(0x02060f, 0.85).fillRoundedRect(x + 2, y + 3, S - 4, S - 4, 7)
+      g.fillStyle(bevelBg, 0.96).fillRoundedRect(x + 3, y + 2, S - 6, S - 6, 7)
+      g.fillStyle(padBg, 0.98).fillRoundedRect(x + 6, y + 5, S - 12, S - 12, 5)
+      g.lineStyle(2, neon, 0.95).strokeRoundedRect(x + 3, y + 2, S - 6, S - 6, 7)
+      g.lineStyle(1, 0xffffff, 0.3).lineBetween(x + 8, y + 3, x + S - 8, y + 3)
+
+      // 4 corner tactical L-brackets
+      g.lineStyle(2, 0xffffff, 0.7)
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const bx = cx + sx * 22, by = cy + sy * 22 - 0.5
+        g.lineBetween(bx, by, bx - sx * 6, by).lineBetween(bx, by, bx, by - sy * 6)
+      }
+
+      const symY = cy - 7
+      if (isRange) {
+        // Radar / sniper reticle emblem
+        g.lineStyle(1.5, neon, 0.9).strokeCircle(cx, symY, 10)
+        g.lineStyle(1, neon, 0.65).strokeCircle(cx, symY, 5)
+        g.lineStyle(1.5, 0xffffff, 0.85)
+          .lineBetween(cx - 13, symY, cx - 7, symY)
+          .lineBetween(cx + 7, symY, cx + 13, symY)
+          .lineBetween(cx, symY - 13, cx, symY - 7)
+          .lineBetween(cx, symY + 7, cx, symY + 13)
+        g.fillStyle(0xffffff, 1).fillCircle(cx, symY, 2)
+      } else {
+        // Energy coil ring + lightning bolt polygon
+        g.lineStyle(1.4, neon, 0.7).strokeCircle(cx, symY, 10.5)
+        g.fillStyle(0xfef08a, 1).fillPoints([
+          { x: cx + 2, y: symY - 9 },
+          { x: cx - 5, y: symY + 1 },
+          { x: cx, y: symY + 1 },
+          { x: cx - 2, y: symY + 9 },
+          { x: cx + 6, y: symY - 1 },
+          { x: cx + 1, y: symY - 1 },
+        ], true)
+      }
+
+      // High-contrast bottom Korean stat pill badge
+      g.fillStyle(pillBg, 0.96).fillRoundedRect(x + 3.5, y + S - 17, S - 7, 13, 4)
+      g.lineStyle(1, neon, 0.85).strokeRoundedRect(x + 3.5, y + S - 17, S - 7, 13, 4)
+      this.add.text(cx, y + S - 10.5, isRange ? '사거리+20%' : '공속+20%', {
+        font: 'bold 8px "Malgun Gothic", "Apple SD Gothic Neo", sans-serif',
+        color: labelColor,
+        resolution: 4,
+      }).setOrigin(0.5)
     }
-    for (const start of [true,false]) {
+
+    for (const start of [true, false]) {
       const point = path.samplePositionAtDistance(start ? 0 : path.totalLength)
       const key = start ? 'prop-rift' : 'prop-core'
-      const size = start ? 62 : 64
-      const x = point.x*S, y = point.y*S
+      const size = start ? 60 : 62
+      const x = point.x * S, y = point.y * S
+      const ringColor = start ? violet : cyan
+      g.fillStyle(ringColor, 0.14).fillCircle(x, y, 27)
+      g.lineStyle(1.5, ringColor, 0.7).strokeCircle(x, y, 26)
       if (!this.textures.exists(key)) {
-        g.fillStyle(start ? violet : cyan).fillCircle(x,y,23)
+        g.fillStyle(ringColor).fillCircle(x, y, 21)
         continue
       }
-      const prop = this.add.image(x,y,key).setDisplaySize(size,size)
+      const prop = this.add.image(x, y, key).setDisplaySize(size, size)
       if (!this.motion.matches) {
         this.tweens.add(start
-          ? { targets: prop, rotation: Math.PI*2, duration: 18000, repeat: -1 }
-          : { targets: prop, scale: prop.scaleX*1.07, duration: 1250, yoyo: true, repeat: -1 })
+          ? { targets: prop, rotation: Math.PI * 2, duration: 18000, repeat: -1 }
+          : { targets: prop, scale: prop.scaleX * 1.07, duration: 1250, yoyo: true, repeat: -1 })
       }
     }
     this.under = this.add.graphics()
     this.over = this.add.graphics().setDepth(4)
+    this.tileTooltip = this.add.text(0, 0, '', {
+      font: 'bold 10px "Malgun Gothic", "Apple SD Gothic Neo", sans-serif',
+      color: '#f8fafc',
+      backgroundColor: '#040c1ad9',
+      padding: { x: 7, y: 3 },
+      resolution: 4,
+    }).setOrigin(0.5, 1).setDepth(7).setVisible(false)
   }
 
   private sprite(pool: Pool, id: number, key: string, size: number, x: number, y: number, angle: number) {
@@ -194,24 +314,95 @@ export class GameScene extends Phaser.Scene {
   private drawField(s: GameSimulation, time: number) {
     const g = this.under.clear()
     const front = this.over.clear()
+    const theme = boards[s.mapId]
+    const path = s.path
+
+    // Animated directional chevrons along the path
+    const flowShift = this.motion.matches ? 0 : (time * 0.0014) % 1.4
+    for (let d = 0.8 + flowShift; d < path.totalLength - 0.6; d += 1.4) {
+      const p = path.samplePositionAtDistance(d)
+      const next = path.samplePositionAtDistance(Math.min(path.totalLength, d + 0.25))
+      const dx = next.x - p.x, dy = next.y - p.y
+      const len = Math.hypot(dx, dy)
+      if (len < 0.001) continue
+      const ux = dx / len, uy = dy / len
+      const x = p.x * S, y = p.y * S
+      const pulse = this.motion.matches ? 0.72 : 0.45 + 0.4 * Math.sin(time * 0.004 - d * 0.9)
+      g.lineStyle(3.5, theme.color, pulse * 0.3)
+        .lineBetween(x - 5 * ux + 7 * uy, y - 5 * uy - 7 * ux, x + 4 * ux, y + 4 * uy)
+        .lineBetween(x - 5 * ux - 7 * uy, y - 5 * uy + 7 * ux, x + 4 * ux, y + 4 * uy)
+      g.lineStyle(1.8, theme.color, Math.min(1, pulse + 0.2))
+        .lineBetween(x - 5 * ux + 7 * uy, y - 5 * uy - 7 * ux, x + 4 * ux, y + 4 * uy)
+        .lineBetween(x - 5 * ux - 7 * uy, y - 5 * uy + 7 * ux, x + 4 * ux, y + 4 * uy)
+    }
+
+    // Dynamic tactical tile radar sweeps / energy pulses
+    for (const tile of MAP_CONFIGS[s.mapId].tacticalTiles) {
+      if (tile.type === 'blocked') continue
+      const cx = (tile.col + 0.5) * S, cy = (tile.row + 0.5) * S
+      const occupying = s.getTowerAt(tile.col, tile.row)
+      if (tile.type === 'range_boost') {
+        if (!this.motion.matches) {
+          const sweep = time * 0.0022 + tile.col
+          g.lineStyle(2, 0x22d3ee, occupying ? 0.7 : 0.42)
+            .beginPath()
+            .arc(cx, cy - 7, 13.5, sweep, sweep + 1.25)
+            .strokePath()
+        }
+        if (occupying) {
+          g.lineStyle(2, 0x22d3ee, 0.7).strokeCircle(cx, cy, 24)
+        }
+      } else {
+        const wave = this.motion.matches ? 0.5 : (time * 0.0012 + tile.row * 0.3) % 1
+        g.lineStyle(1.8, 0xfbbf24, (1 - wave) * (occupying ? 0.8 : 0.48))
+          .strokeCircle(cx, cy - 7, 9 + wave * 9)
+        if (occupying) {
+          g.lineStyle(2, 0xfbbf24, 0.7).strokeCircle(cx, cy, 24)
+        }
+      }
+    }
+
     const hover = this.hover
     const build = this.hud.build
     const pending = this.hud.pendingBuildCell
     const preview = pending ?? hover
     if (preview && build) {
-      const { col,row } = preview
-      const color = s.canPlaceTower(col,row,build).ok ? (pending ? 0x10b981 : cyan) : 0xff6174
-      const boosted = getTacticalTile(s.mapId,col,row)?.type === 'range_boost'
-      const radius = TOWER_CONFIGS[build].range * (boosted ? 1.2 : 1) * S
-      g.fillStyle(color,.27).fillRect(col*S,row*S,S,S)
-      g.lineStyle(2,color).strokeCircle((col+.5)*S,(row+.5)*S,radius)
+      const { col, row } = preview
+      const valid = s.canPlaceTower(col, row, build).ok
+      const tile = getTacticalTile(s.mapId, col, row)
+      const color = valid ? (pending ? 0x10b981 : tile?.type === 'speed_boost' ? 0xfbbf24 : cyan) : 0xff6174
+      const boostedRange = tile?.type === 'range_boost'
+      const radius = TOWER_CONFIGS[build].range * (boostedRange ? 1.2 : 1) * S
+      g.fillStyle(color, 0.28).fillRoundedRect(col * S + 2, row * S + 2, S - 4, S - 4, 5)
+      g.lineStyle(2, color, 0.95).strokeCircle((col + 0.5) * S, (row + 0.5) * S, radius)
       if (pending) {
-        front.lineStyle(4,color)
-        for (const dx of [-1,1]) for (const dy of [-1,1]) {
-          const x = (col+.5)*S + dx*(S/2-2), y = (row+.5)*S + dy*(S/2-2)
-          front.lineBetween(x,y,x-dx*14,y).lineBetween(x,y,x,y-dy*14)
+        front.lineStyle(4, color)
+        for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+          const x = (col + 0.5) * S + dx * (S / 2 - 2), y = (row + 0.5) * S + dy * (S / 2 - 2)
+          front.lineBetween(x, y, x - dx * 14, y).lineBetween(x, y, x, y - dy * 14)
         }
       }
+    }
+
+    // Hover feedback & crisp tooltip for special tiles
+    const hoverTile = preview ? getTacticalTile(s.mapId, preview.col, preview.row) : undefined
+    if (hoverTile && this.tileTooltip) {
+      const hx = hoverTile.col * S, hy = hoverTile.row * S
+      const tipColor = hoverTile.type === 'range_boost' ? 0x22d3ee
+        : hoverTile.type === 'speed_boost' ? 0xfbbf24 : 0xf43f5e
+      front.lineStyle(2.5, tipColor, 0.95).strokeRoundedRect(hx + 2, hy + 1, S - 4, S - 4, 7)
+      const tipText = hoverTile.type === 'range_boost' ? '고지대 · 사거리 +20%'
+        : hoverTile.type === 'speed_boost' ? '과충전 · 공속 +20%' : '강화 격벽 · 건설 불가'
+      const tipX = Phaser.Math.Clamp(hx + S / 2, 72, GAME_WIDTH - 72)
+      const tipY = hy < 26 ? hy + S + 18 : hy - 3
+      this.tileTooltip
+        .setText(tipText)
+        .setColor(hoverTile.type === 'range_boost' ? '#7df9ff' : hoverTile.type === 'speed_boost' ? '#fde68a' : '#fda4af')
+        .setOrigin(0.5, hy < 26 ? 0 : 1)
+        .setPosition(tipX, tipY)
+        .setVisible(true)
+    } else if (this.tileTooltip?.visible) {
+      this.tileTooltip.setVisible(false)
     }
     this.prune(this.towerSprites,s.towers)
     this.prune(this.enemySprites,s.enemies)
