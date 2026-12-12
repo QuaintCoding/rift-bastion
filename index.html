@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#070b14" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="/assets/icon-192.png" />
+    <link rel="apple-touch-icon" href="/assets/icon-192.png" />
+    <title>Rift Bastion — SF 타워 디펜스</title>
+  </head>
+  <body>
+    <main id="app">
+      <section id="title-screen" aria-labelledby="hero">
+        <div class="brief">
+          <header>
+            <strong class="eyebrow">RB &nbsp; // &nbsp; DEFENSE COMMAND</strong>
+            <button id="title-mute"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z M16 8q4 4 0 8 M19 5q7 7 0 14"/></svg><span>사운드</span></button>
+          </header>
+          <h1 id="hero">RIFT <em>BASTION</em></h1>
+          <p>차원 균열 방어선 — 15웨이브 SF 타워 디펜스</p>
+          <h2>작전 구역 선택</h2>
+          <div class="maps">
+            <button data-map="alpha_sector">
+              <small>SECTOR &nbsp; 01</small>
+              <b>알파 섹터</b>
+              <svg viewBox="-1 0 17 10" aria-hidden="true"><polyline/></svg>
+              <span></span>
+            </button>
+            <button data-map="obsidian_spiral">
+              <small>SECTOR &nbsp; 02</small>
+              <b>옵시디언 회랑</b>
+              <svg viewBox="-1 0 17 10" aria-hidden="true"><polyline/></svg>
+              <span></span>
+            </button>
+          </div>
+          <p id="record"></p>
+          <button class="primary" id="btn-start-game">작전 시작 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l7 7-7 7 M12 5l7 7-7 7"/></svg></button>
+          <footer>
+            <div><img src="/assets/tower-pulse_cannon.png" alt="" /><img src="/assets/tower-railgun.png" alt="" /><img src="/assets/tower-cryo_emitter.png" alt="" /><img src="/assets/tower-plasma_mortar.png" alt="" /></div>
+            <span>타워 선택 후 빈 칸을 눌러 설치<br/>1–4 선택 · Q / E 스킬 · Space 일시정지</span>
+          </footer>
+        </div>
+      </section>
+      <section id="game-shell" hidden aria-label="방어 작전">
+        <header id="top-hud">
+          <strong id="brand"></strong>
+          <div class="stats">
+            <div><span>골드</span><b id="gold"></b></div>
+            <div><span>코어 체력</span><b id="hp"></b></div>
+            <div><span>웨이브</span><b id="wave"></b></div>
+            <div><span>처치</span><b id="kills"></b></div>
+            <div><span>점수</span><b id="score"></b></div>
+            <div><span>최고 점수</span><b id="best"></b></div>
+          </div>
+          <div class="controls">
+            <button id="btn-pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><span>일시정지</span></button>
+            <button id="btn-speed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5l9 7-9 7z M12 5l9 7-9 7z"/></svg><span>1×</span></button>
+            <button id="btn-auto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 0 1 14-4l2 3m0-6v6h-6M20 14a8 8 0 0 1-14 4l-2-3m0 6v-6h6"/></svg><span>자동 OFF</span></button>
+            <button id="btn-mute"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z M16 8q4 4 0 8 M19 5q7 7 0 14"/></svg><span>사운드</span></button>
+            <button id="btn-restart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg><span>재시작</span></button>
+          </div>
+        </header>
+        <div id="play-layout">
+          <section id="stage-wrap" aria-label="전장"><div id="phaser-root"></div></section>
+          <aside id="tactical-dock" aria-label="전술 지휘">
+            <div id="status-banner" role="status" aria-live="polite"></div>
+            <section id="wave-intel-panel">
+              <h2><span id="intel-title"></span><small id="threat"></small></h2>
+              <div id="enemies"></div>
+            </section>
+            <section id="inspector-panel" hidden>
+              <h2><span id="tower-name"></span><small id="level"></small></h2>
+              <div id="details"></div>
+              <div class="actions">
+                <button id="btn-targeting"></button><button id="btn-upgrade"></button>
+                <button id="btn-sell"></button><button id="btn-deselect">닫기</button>
+              </div>
+            </section>
+            <section id="tower-palette" aria-label="타워 설치">
+              <button data-tower="pulse_cannon">
+                <img src="/assets/tower-pulse_cannon.png" alt="" />
+                <b></b><span></span><small>단일</small><kbd>[1]</kbd>
+              </button>
+              <button data-tower="railgun">
+                <img src="/assets/tower-railgun.png" alt="" />
+                <b></b><span></span><small>저격</small><kbd>[2]</kbd>
+              </button>
+              <button data-tower="cryo_emitter">
+                <img src="/assets/tower-cryo_emitter.png" alt="" />
+                <b></b><span></span><small>감속</small><kbd>[3]</kbd>
+              </button>
+              <button data-tower="plasma_mortar">
+                <img src="/assets/tower-plasma_mortar.png" alt="" />
+                <b></b><span></span><small>범위</small><kbd>[4]</kbd>
+              </button>
+            </section>
+            <div id="command-bar">
+              <button id="btn-emp"></button><button id="btn-repair"></button>
+              <button class="primary" id="btn-wave"></button>
+            </div>
+          </aside>
+        </div>
+      </section>
+      <dialog id="result-modal" role="dialog" aria-modal="true" aria-labelledby="result-heading" hidden>
+        <strong class="eyebrow">MISSION REPORT</strong>
+        <h2 id="result-heading"></h2>
+        <b id="new-record">★ NEW RECORD!</b>
+        <dl>
+          <dt>최종 점수</dt><dd id="final-score"></dd>
+          <dt>최고 점수</dt><dd id="final-best"></dd>
+          <dt>완료 웨이브</dt><dd id="final-wave"></dd>
+          <dt>처치</dt><dd id="final-kills"></dd>
+          <dt>코어 체력</dt><dd id="final-hp"></dd>
+        </dl>
+        <button class="primary" id="btn-endless">무한 균열 (16+)</button>
+        <div class="actions"><button id="btn-replay">다시 플레이</button><button id="btn-to-title">타이틀로</button></div>
+      </dialog>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
